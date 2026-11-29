@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'layout.dart';
 
 /// Each nonzero axis identifies which edge the user grabbed.
@@ -39,17 +40,18 @@ class _TileFrameState extends State<TileFrame>{
       onLongPressMoveUpdate:(d){if(moving){delta=d.offsetFromOrigin;widget.preview(delta,null);}},
       onLongPressEnd:(_){if(moving)end(null);},
       onLongPressCancel:(){if(moving)cancel();},
-      child:DecoratedBox(decoration:BoxDecoration(color:widget.surface,borderRadius:BorderRadius.circular(widget.radius),
+      child:Listener(onPointerCancel:(_)=>cancel(),child:DecoratedBox(decoration:BoxDecoration(color:widget.surface,borderRadius:BorderRadius.circular(widget.radius),
         border:selected?Border.all(color:accent.withAlpha(150)):null),
         child:LayoutBuilder(builder:(context,c){
           final inset=(c.biggest.shortestSide*.07).clamp(2.0,14.0).toDouble();
-          final target=(c.biggest.shortestSide*.28).clamp(8.0,36.0).toDouble();
+          final target=(c.biggest.shortestSide*.28).clamp(0.0,36.0).toDouble();
           return Stack(fit:StackFit.expand,children:[
-            Padding(padding:EdgeInsets.all(inset),child:widget.content),
+            Padding(padding:EdgeInsets.all(inset),child:IgnorePointer(ignoring:widget.editing,child:widget.content)),
             if(selected)for(final edge in const [Alignment.topCenter, Alignment.bottomCenter, Alignment.centerLeft, Alignment.centerRight,
               Alignment.topLeft,Alignment.topRight,Alignment.bottomLeft,Alignment.bottomRight])
               Align(alignment:edge,child:GestureDetector(behavior:HitTestBehavior.opaque,
                 key:ValueKey('resize_${edge.x}_${edge.y}'),
+                dragStartBehavior:DragStartBehavior.down,
                 onPanStart:(_)=>delta=Offset.zero,
                 onPanUpdate:(d){delta+=d.delta;widget.preview(delta,edge);},
                 onPanEnd:(_)=>end(edge),onPanCancel:cancel,
@@ -57,7 +59,7 @@ class _TileFrameState extends State<TileFrame>{
                   height:edge.y==0?(c.maxHeight-2*target).clamp(0.0,c.maxHeight).toDouble():target,
                   child:edge.x!=0&&edge.y!=0?CustomPaint(painter:_Corner(edge,accent,widget.radius)):null)))
           ]);
-        }))));
+        })))));
   }
 }
 class _Corner extends CustomPainter{

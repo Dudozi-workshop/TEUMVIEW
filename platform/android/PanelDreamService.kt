@@ -11,6 +11,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 
 class PanelDreamService : DreamService() {
+    private var calendars: DeviceCalendars? = null
     private var engine: FlutterEngine? = null
     private var view: FlutterView? = null
 
@@ -36,6 +37,7 @@ class PanelDreamService : DreamService() {
         window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val renderer = FlutterEngine(this)
         engine = renderer
+        calendars = DeviceCalendars(this, renderer)
         bindStandbyChannel(renderer, this)
         renderer.navigationChannel.setInitialRoute("/standby")
         val surface = FlutterView(this)
@@ -62,6 +64,8 @@ class PanelDreamService : DreamService() {
         }
         view?.detachFromFlutterEngine()
         view = null
+        calendars?.close()
+        calendars = null
         engine?.destroy()
         engine = null
         super.onDetachedFromWindow()

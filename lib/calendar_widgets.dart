@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'google_calendar_service.dart';
 
@@ -28,7 +31,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
     final now=DateTime.now();
     final end=DateTime(now.year,now.month,now.day).add(const Duration(days:2));
     final events=service.cached(widget.prefs).where((e)=>e.start.isBefore(end)&&e.end.isAfter(now)).take(widget.design=='agenda'?6:1).toList();
-    final connected=service.account!=null;
+    final connected=service.device(widget.prefs)||service.account!=null;
     final selected=service.selected(widget.prefs).isNotEmpty;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -108,18 +111,27 @@ class _CalendarSettingsPageState extends State<CalendarSettingsPage> {
   List<CalendarChoice> calendars=[];
   bool busy=false;
   String? message;
-  @override void initState(){super.initState();service.changes.addListener(updateView);if(service.account!=null)loadCalendars();}
+  @override void initState(){super.initState();service.changes.addListener(updateView);if(service.device(widget.prefs)||service.account!=null)loadCalendars();}
   @override void dispose(){service.changes.removeListener(updateView);super.dispose();}
   void updateView(){if(mounted)setState((){});}
   Future<void> task(Future<void> Function() action) async {
     if(busy)return;
     setState((){busy=true;message=null;});
     try {await action();}
-    catch(e){if(mounted)setState(()=>message='작업 실패. Google 계정·동의 화면·네트워크 설정을 확인하세요.');}
+    on PlatformException catch(e){if(mounted)setState(()=>message=e.code=='permission'?'기기 일정을 읽으려면 캘린더 접근을 허용해 주세요.':'기기의 캘린더를 열지 못했어요.');}
+    on GoogleSignInException catch(e){if(mounted)setState(()=>message=switch(e.code){
+      GoogleSignInExceptionCode.canceled=>null,
+      GoogleSignInExceptionCode.clientConfigurationError=>'이 설치본에는 Google 계정 직접 연결 설정이 필요해요.',
+      _=>'Google 계정 연결을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.'});}
+    catch(e){if(mounted)setState(()=>message='일정을 불러오지 못했어요. 연결과 접근 권한을 확인해 주세요.');}
     finally {if(mounted)setState(()=>busy=false);}
   }
   Future<void> loadCalendars() async => task(()async {
-    final result=await service.listCalendars();
+    final result=service.device(widget.prefs)?await service.deviceList():await service.listCalendars();
+    if(mounted)setState(()=>calendars=result);
+  });
+  Future<void> connectDevice()async=>task(()async{
+    final result=await service.connectDevice(widget.prefs);
     if(mounted)setState(()=>calendars=result);
   });
   Future<void> connect() async => task(()async {
@@ -141,17 +153,22 @@ class _CalendarSettingsPageState extends State<CalendarSettingsPage> {
       const SizedBox(height:10),
       if(busy)const LinearProgressIndicator(),
       if(message!=null)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Text(message!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
-      if(account==null)FilledButton(onPressed:busy?null:connect,child:const Text('Google 계정 연결'))
+      if(account==null && !service.device(widget.prefs))...[
+        if(defaultTargetPlatform==TargetPlatform.android)FilledButton.icon(onPressed:busy?null:connectDevice,
+          icon:const Icon(Icons.calendar_today_outlined),label:const Text('휴대폰의 Google 캘린더 선택')),
+        if(defaultTargetPlatform!=TargetPlatform.android || CalendarService.webClient.isNotEmpty)
+          OutlinedButton(onPressed:busy?null:connect,child:const Text('Google 계정 직접 연결')),
+      ]
       else ...[
-        Text(account.email,style:Theme.of(context).textTheme.titleMedium),
+        Text(service.device(widget.prefs)?'휴대폰에 동기화된 Google 캘린더':account!.email,style:Theme.of(context).textTheme.titleMedium),
         const SizedBox(height:10),
         Row(children:[OutlinedButton(onPressed:busy?null:loadCalendars,child:const Text('캘린더 목록 갱신')),const SizedBox(width:8),TextButton(onPressed:busy?null:disconnect,child:const Text('연결 해제'))]),
-        if(calendars.isEmpty)const Padding(padding:EdgeInsets.all(8),child:Text('캘린더 목록을 불러와 주세요.')),
+        if(calendars.isEmpty)Padding(padding:const EdgeInsets.all(8),child:Text(service.device(widget.prefs)?'휴대폰에 동기화된 Google 캘린더가 있는지 확인해 주세요.':'캘린더 목록을 불러와 주세요.')),
         for(final cal in calendars)CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(cal.label),subtitle:cal.primary?const Text('기본 캘린더'):null,value:selected.contains(cal.id),onChanged:busy?null:(v)async{
           final next=selected.toSet();if(v==true){next.add(cal.id);}else{next.remove(cal.id);}
           await service.saveSelected(widget.prefs,next.toList());
           if(next.isNotEmpty){await task(()=>service.refresh(widget.prefs).then((_){ }));}
-          else {await widget.prefs.remove(CalendarService.cacheKey);service.changes.value++;}
+          else if(!service.device(widget.prefs)){await widget.prefs.remove(CalendarService.cacheKey);service.changes.value++;}
         }),
         const SizedBox(height:12),
         FilledButton.icon(onPressed:busy||selected.isEmpty?null:()=>task(()=>service.refresh(widget.prefs).then((_){ })),icon:const Icon(Icons.sync),label:const Text('일정 새로고침')),

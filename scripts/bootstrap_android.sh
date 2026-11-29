@@ -14,6 +14,8 @@ p=Path('android/app/src/main/AndroidManifest.xml')
 s=p.read_text()
 if 'android.permission.INTERNET' not in s:
     s=s.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+if 'android.permission.READ_CALENDAR' not in s:
+    s=s.replace('<application','<uses-permission android:name="android.permission.READ_CALENDAR" />\n    <application',1)
 s=s.replace('android:label="teumview"', 'android:label="틈뷰"')
 if '.PanelDreamService' not in s:
     service = """        <service

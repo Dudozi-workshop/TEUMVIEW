@@ -5,8 +5,25 @@ import 'layout.dart';
 class BoardStore {
   BoardStore(this.prefs);
   final SharedPreferences prefs;
-  List<String> get ids => prefs.getStringList('dashboard_ids') ?? ['default'];
-  String get active => ids.contains(prefs.getString('active_dashboard')) ? prefs.getString('active_dashboard')! : ids.first;
+  List<String> get ids {
+    final stored=prefs.get('dashboard_ids');
+    if(stored is List){
+      final ids=stored.whereType<String>().where((id)=>id.isNotEmpty).toSet().toList();
+      if(ids.isNotEmpty)return ids;
+    }
+    final recovered=<String>{};
+    if(prefs.containsKey('board_true') || prefs.containsKey('board_false'))recovered.add('default');
+    final pattern=RegExp(r'^board_(.+)_(true|false)$');
+    for(final key in prefs.getKeys().toList()..sort()){
+      final match=pattern.firstMatch(key);
+      if(match!=null)recovered.add(match.group(1)!);
+    }
+    return recovered.isEmpty?['default']:recovered.toList();
+  }
+  String get active {
+    final stored=prefs.get('active_dashboard'), panels=ids;
+    return stored is String && panels.contains(stored)?stored:panels.first;
+  }
   String key(String id, bool wide) => id == 'default' ? 'board_$wide' : 'board_${id}_$wide';
   Board load(String id,bool wide) => Board.restore(prefs.getString(key(id,wide)),wide);
   static const templates = {'desk':'데스크','planner':'플래너','focus':'포커스','sleep':'수면'};
@@ -37,6 +54,7 @@ class BoardStore {
     if (template=='focus') await prefs.setString('content_style_${id}_preset_tasks','{"design":"single"}');
   }
   Future<void> create({String template='desk', String? copy}) async {
+    final existingIds=ids;
     final id=DateTime.now().microsecondsSinceEpoch.toString();
     if(copy == null) {
       await _writeTemplate(id,template);
@@ -70,7 +88,7 @@ class BoardStore {
       }
       await prefs.setString('board_name_$id','${name(copy)} 복사본');
     }
-    await prefs.setStringList('dashboard_ids',[...ids,id]);
+    await prefs.setStringList('dashboard_ids',[...existingIds,id]);
     await select(id);
   }
   Future<void> move(String id,int offset) async {

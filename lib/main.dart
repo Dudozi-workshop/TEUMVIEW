@@ -36,14 +36,18 @@ Future<void> main() async {
       await standbyChannel.invokeMethod<void>('dismiss');
       return;
     }
-    runApp(MaterialApp(debugShowCheckedModeBanner:false,theme:ThemeData.dark(),initialRoute:'/',
-      home:Scaffold(body:PanelDisplay(store:store,standby:true))));
+    unawaited(CalendarService.instance.refreshDeviceQuietly(prefs));
+    runApp(MaterialApp(debugShowCheckedModeBanner:false,theme:ThemeData.dark(),
+      home:const SizedBox.shrink(),
+      onGenerateInitialRoutes:(_)=>[MaterialPageRoute<void>(settings:const RouteSettings(name:'/standby'),
+        builder:(_)=>Scaffold(body:PanelDisplay(store:store,standby:true)))]));
     return;
   }
   await BoardStore(prefs).initialize();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   // OAuth failures must not prevent the offline dashboard from starting.
-  if(CalendarService.instance.selected(prefs).isNotEmpty){
+  if(CalendarService.instance.device(prefs)){unawaited(CalendarService.instance.refreshDeviceQuietly(prefs));}
+  else if(CalendarService.instance.selected(prefs).isNotEmpty){
     unawaited(CalendarService.instance.initialize().catchError((Object e){debugPrint('Calendar init unavailable: $e');}));
   }
   runApp(Teumview(prefs: prefs));
@@ -125,6 +129,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   void resetIdle(){touched=DateTime.now();}
   @override void didChangeAppLifecycleState(AppLifecycleState state){
     foreground=state==AppLifecycleState.resumed;
+    if(CalendarService.instance.device(widget.prefs)){
+      if(foreground){unawaited(CalendarService.instance.refreshDeviceQuietly(widget.prefs));}
+      else{CalendarService.instance.hideDeviceEvents();}
+    }
     resetIdle();
     if(!foreground && standby && mounted)setState(()=>standby=false);
   }
