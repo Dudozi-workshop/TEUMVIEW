@@ -8,14 +8,14 @@ class FocusClock {
       value.startsWith('end:') ? int.tryParse(value.substring(4)) ?? 0 : 0;
   int seconds(DateTime now) => end > 0
       ? ((end - now.millisecondsSinceEpoch) / 1000)
-            .ceil()
-            .clamp(0, duration)
-            .toInt()
+          .ceil()
+          .clamp(0, duration)
+          .toInt()
       : value.startsWith('left:')
-      ? (int.tryParse(value.substring(5)) ?? duration)
-            .clamp(0, duration)
-            .toInt()
-      : duration;
+          ? (int.tryParse(value.substring(5)) ?? duration)
+              .clamp(0, duration)
+              .toInt()
+          : duration;
   String toggle(DateTime now) {
     final left = seconds(now);
     if (end > 0 && left > 0) return 'left:$left';
@@ -38,49 +38,89 @@ class FocusFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final left = clock.seconds(now), running = clock.end > 0 && left > 0;
-    final digits = Text(
-      "${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}",
-      style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w300),
-    );
+    final time = "${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}";
     final ratio = left / FocusClock.duration;
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (design == 'ring')
-            SizedBox.square(
-              dimension: 128,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CircularProgressIndicator(value: ratio),
-                  Center(child: digits),
-                ],
-              ),
-            )
-          else
-            digits,
-          if (design == 'track')
-            SizedBox(width: 128, child: LinearProgressIndicator(value: ratio)),
-          if (save != null)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: running ? '일시정지' : '시작',
-                  icon: Icon(running ? Icons.pause : Icons.play_arrow),
-                  onPressed: () => save!(clock.toggle(DateTime.now())),
-                ),
-                IconButton(
-                  tooltip: '25분으로 초기화',
-                  icon: const Icon(Icons.replay),
-                  onPressed: () => save!(''),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
+    final digits = FittedBox(
+        child: Text(time,
+            maxLines: 1,
+            style: const TextStyle(
+                fontFamily: 'DeskLight',
+                fontWeight: FontWeight.w300,
+                fontSize: 80,
+                height: 1.05,
+                fontFeatures: [FontFeature.tabularFigures()])));
+    void toggle() => save?.call(clock.toggle(DateTime.now()));
+    Future<void> showControls() async {
+      final choice = await showModalBottomSheet<bool>(
+          context: context,
+          builder: (ctx) => SafeArea(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(
+                    leading: Icon(running ? Icons.pause : Icons.play_arrow),
+                    title: Text(running ? '일시정지' : '시작'),
+                    onTap: () => Navigator.pop(ctx, true)),
+                ListTile(
+                    leading: const Icon(Icons.replay),
+                    title: const Text('25분으로 초기화'),
+                    onTap: () => Navigator.pop(ctx, false)),
+              ])));
+      if (choice == null || !context.mounted) return;
+      if (choice) {
+        toggle();
+      } else {
+        save?.call('');
+      }
+    }
+
+    return LayoutBuilder(builder: (context, space) {
+      final compact = space.maxHeight < 100 || space.maxWidth < 100;
+      final face = design == 'ring'
+          ? Padding(
+              padding: const EdgeInsets.all(3),
+              child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Stack(fit: StackFit.expand, children: [
+                    CircularProgressIndicator(
+                        value: ratio,
+                        backgroundColor:
+                            Theme.of(context).dividerColor.withAlpha(60)),
+                    FractionallySizedBox(
+                        widthFactor: .74, heightFactor: .55, child: digits),
+                  ])))
+          : digits;
+      final body = Column(children: [
+        Expanded(
+            child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: space.maxWidth * .04),
+                child: FractionallySizedBox(
+                    widthFactor: .92,
+                    heightFactor: .86,
+                    child: design == 'ring' ? Center(child: face) : face))),
+        if (design == 'track' && space.maxHeight >= 38)
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: LinearProgressIndicator(value: ratio)),
+        if (save != null && !compact)
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            IconButton(
+                constraints:
+                    const BoxConstraints.tightFor(width: 48, height: 48),
+                tooltip: running ? '일시정지' : '시작',
+                icon: Icon(running ? Icons.pause : Icons.play_arrow),
+                onPressed: toggle),
+            IconButton(
+                constraints:
+                    const BoxConstraints.tightFor(width: 48, height: 48),
+                tooltip: '25분으로 초기화',
+                icon: const Icon(Icons.replay),
+                onPressed: () => save!('')),
+          ]),
+      ]);
+      if (!compact || save == null) return body;
+      return Semantics(
+          button: true,
+          label: '타이머 조작',
+          child: InkWell(onTap: showControls, child: body));
+    });
   }
 }

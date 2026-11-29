@@ -3,10 +3,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'google_calendar_service.dart';
 
 class AgendaPanel extends StatefulWidget {
-  const AgendaPanel({super.key,required this.prefs,required this.editing,this.design="agenda"});
+  const AgendaPanel({super.key,required this.prefs,required this.editing,this.design="agenda",this.expanded=false});
   final SharedPreferences prefs;
   final bool editing;
   final String design;
+  final bool expanded;
   @override State<AgendaPanel> createState()=>_AgendaPanelState();
 }
 class _AgendaPanelState extends State<AgendaPanel> {
@@ -46,7 +47,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
         builder: (_) => CalendarSettingsPage(prefs: widget.prefs),
       ));
     }
-    Widget menu({Widget? child}) => PopupMenuButton<String>(
+    Widget menu() => PopupMenuButton<String>(
       tooltip: '일정 옵션',
       padding: EdgeInsets.zero,
       onSelected: (value) {
@@ -57,21 +58,25 @@ class _AgendaPanelState extends State<AgendaPanel> {
         PopupMenuItem(value: 'refresh', enabled: connected && selected && !busy, child: const Text('일정 갱신')),
         const PopupMenuItem(value: 'settings', child: Text('캘린더 설정')),
       ],
-      child: child,
     );
     return LayoutBuilder(builder: (context, size) {
-      if (size.maxHeight < 70 || size.maxWidth < 100) {
+      if (!widget.expanded && (size.maxHeight < 88 || size.maxWidth < 146)) {
         final summary = Align(alignment: Alignment.centerLeft, child: Text(
           events.isEmpty ? emptyText : '${timeLabel(events.first)}  ${events.first.title}',
           maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium,
         ));
-        return widget.editing ? summary : menu(child: summary);
+        if(widget.editing)return summary;
+        return Semantics(button:true,label:'일정 펼치기',child:InkWell(child:summary,onTap:(){
+          showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(ctx)=>SafeArea(
+            child:Padding(padding:const EdgeInsets.all(16),child:SizedBox(height:MediaQuery.sizeOf(ctx).height*.65,
+              child:AgendaPanel(prefs:widget.prefs,editing:false,design:widget.design,expanded:true)))));
+        }));
       }
       return ListView(padding: EdgeInsets.zero, children: [
         Row(children: [
           Expanded(child: Text('일정', style: theme.textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant))),
           if (busy) const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-          if (!widget.editing) SizedBox(width: 44, height: 36, child: menu()),
+          if (!widget.editing) SizedBox.square(dimension:48,child:menu()),
         ]),
         if (error != null) Text(error!, style: theme.textTheme.bodySmall),
         if (events.isEmpty)
@@ -82,9 +87,10 @@ class _AgendaPanelState extends State<AgendaPanel> {
           Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.design=='countdown' && !events[i].allDay ? (events[i].start.isAfter(now)?'${events[i].start.difference(now).inMinutes}분 후':'진행 중') : timeLabel(events[i]), style: theme.textTheme.labelMedium?.copyWith(color: colors.primary)),
-              Text(events[i].title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: i == 0 ? theme.textTheme.titleLarge : theme.textTheme.bodyMedium),
+              Text(widget.design=='countdown' && !events[i].allDay ? (events[i].start.isAfter(now)?'${events[i].start.difference(now).inMinutes}분 후':'진행 중') : timeLabel(events[i]), style: theme.textTheme.titleSmall?.copyWith(color: colors.primary,fontWeight:FontWeight.w600)),
+              const SizedBox(height:4),
+              Text(events[i].title, maxLines: widget.expanded?null:2, overflow: widget.expanded?null:TextOverflow.ellipsis,
+                style: i == 0 ? theme.textTheme.headlineSmall?.copyWith(fontSize:(size.maxWidth*.09).clamp(22.0,38.0).toDouble(),fontWeight:FontWeight.w600,height:1.18) : theme.textTheme.bodyLarge),
             ],
           )),
       ]);

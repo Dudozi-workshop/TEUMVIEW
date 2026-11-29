@@ -104,6 +104,195 @@ class _ContentState extends State<DashboardContent> {
     if (action == 'refresh') await refreshWeather();
   }
 
+  Future<void> editMemo() async {
+    final value = await prompt('메모', saved);
+    if (value != null) await save(value);
+  }
+
+  Future<void> addTask() async {
+    final value = await prompt('할 일', '');
+    if (value == null || value.trim().isEmpty) return;
+    await save(
+      jsonEncode([
+        ...tasks,
+        {'text': value.trim(), 'done': false},
+      ]),
+    );
+  }
+
+  Widget notesCard(bool isTask, String? design) {
+    final items = isTask ? tasks : <Map<String, dynamic>>[];
+    final done = items.where((e) => e['done'] == true).length;
+    final first = items.indexWhere((e) => e['done'] != true);
+    final title = isTask ? '할 일 $done/${items.length}' : '메모';
+    final description = isTask
+        ? (first >= 0
+              ? items[first]['text'].toString()
+              : items.isEmpty
+              ? '할 일 없음'
+              : '모두 완료')
+        : (saved.isEmpty ? '메모 없음' : saved);
+    final label = isTask ? '할 일 추가' : '메모 수정';
+    final single = design == 'single';
+    final indices = single
+        ? [if (first >= 0) first]
+        : List.generate(items.length, (i) => i);
+    void toggle(int i) {
+      items[i]['done'] = items[i]['done'] != true;
+      save(jsonEncode(items));
+    }
+
+    Future<void> openCard() async {
+      if (!isTask) {
+        await editMemo();
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * .62,
+              child: DashboardContent(
+                tile: widget.tile,
+                prefs: widget.prefs,
+                now: widget.now,
+                editing: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      if (mounted) setState(() {});
+    }
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        final theme = Theme.of(context).textTheme;
+        if (c.maxWidth < 146 || c.maxHeight < 88) {
+          return Semantics(
+            button: !widget.editing,
+            label: widget.editing ? null : title,
+            child: InkWell(
+              onTap: widget.editing ? null : openCard,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  description,
+                  maxLines: c.maxHeight >= 46 ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.titleMedium,
+                ),
+              ),
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: widget.editing ? 28 : 48,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.labelLarge,
+                    ),
+                  ),
+                  if (!widget.editing)
+                    IconButton(
+                      tooltip: label,
+                      icon: Icon(
+                        isTask ? Icons.add : Icons.edit_outlined,
+                        size: 21,
+                      ),
+                      onPressed: isTask ? addTask : editMemo,
+                    ),
+                ],
+              ),
+            ),
+            if (isTask && design == 'progress')
+              LinearProgressIndicator(
+                value: items.isEmpty ? 0 : done / items.length,
+              ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  if (!isTask || indices.isEmpty)
+                    Text(
+                      description,
+                      maxLines: design == 'line' ? 1 : null,
+                      overflow: design == 'line' ? TextOverflow.ellipsis : null,
+                      style: theme.bodyLarge,
+                    ),
+                  for (final i in indices)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: widget.editing ? null : () => toggle(i),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Row(
+                                children: [
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      items[i]['done'] == true
+                                          ? Icons.check_box
+                                          : Icons.check_box_outline_blank,
+                                      size: 21,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Semantics(
+                                      checked: items[i]['done'] == true,
+                                      child: Text(
+                                        items[i]['text'].toString(),
+                                        style:
+                                            (single
+                                                    ? theme.titleLarge
+                                                    : theme.bodyLarge)
+                                                ?.copyWith(
+                                                  decoration:
+                                                      items[i]['done'] == true
+                                                      ? TextDecoration
+                                                            .lineThrough
+                                                      : null,
+                                                ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (!widget.editing)
+                          IconButton(
+                            tooltip: '할 일 삭제',
+                            icon: const Icon(Icons.close, size: 17),
+                            onPressed: () {
+                              items.removeAt(i);
+                              save(jsonEncode(items));
+                            },
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
   Widget panel(String title,List<Widget> children)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelMedium?.copyWith(color:Theme.of(context).colorScheme.onSurfaceVariant,fontWeight:FontWeight.w500)),const SizedBox(height:8),Expanded(child:ListView(padding:EdgeInsets.zero,children:children))]);
   Widget action(String text,VoidCallback callback)=>Align(alignment:Alignment.centerLeft,child:TextButton(style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:4,vertical:4),minimumSize:const Size(48,48)),onPressed:widget.editing?null:callback,child:Text(text)));
   @override Widget build(BuildContext context){final now=widget.now;
@@ -133,11 +322,8 @@ class _ContentState extends State<DashboardContent> {
     case 'timer':return FocusFace(clock:FocusClock(saved),now:now,design:style?.design??'digits',save:widget.editing?null:save);
     case 'agenda':return AgendaPanel(prefs:widget.prefs,editing:widget.editing,design:style?.design??'agenda');
     case 'calendar':final first=DateTime(now.year,now.month,1);final count=DateTime(now.year,now.month+1,0).day;return panel('${now.year}년 ${now.month}월',[for(var row=0;row<(count+first.weekday-1+6)~/7;row++) Row(children:[for(var col=0;col<7;col++) Expanded(child:Builder(builder:(_){final day=row*7+col-first.weekday+2;return Center(child:Text(day<1||day>count?'':'$day',style:TextStyle(fontSize:12,color:day==now.day?Theme.of(context).colorScheme.primary:null,fontWeight:day==now.day?FontWeight.bold:null)));}))])]);
-    case 'memo':return panel('메모',[Text(saved.isEmpty?'메모 없음':saved,maxLines:style?.design=='line'?1:null,overflow:style?.design=='line'?TextOverflow.ellipsis:null),action('수정',()async{final v=await prompt('메모',saved);if(v!=null)await save(v);})]);
-    case 'tasks':final items=tasks;
-      final first=items.indexWhere((e)=>e['done']!=true);
-      final visible=style?.design=='single' ? [if(first>=0)first] : List<int>.generate(items.length,(i)=>i);
-      return panel('할 일 ${items.where((e)=>e['done']==true).length}/${items.length}',[if(style?.design=='progress')LinearProgressIndicator(value:items.isEmpty?0:items.where((e)=>e['done']==true).length/items.length),for(final i in visible) Row(children:[Checkbox(value:items[i]['done']==true,onChanged:widget.editing?null:(v){items[i]['done']=v;save(jsonEncode(items));}),Expanded(child:Text('${items[i]['text']}')),IconButton(onPressed:widget.editing?null:(){items.removeAt(i);save(jsonEncode(items));},icon:const Icon(Icons.close,size:16))]),action('추가',()async{final v=await prompt('할 일','');if(v!=null&&v.trim().isNotEmpty){items.add({'text':v.trim(),'done':false});await save(jsonEncode(items));}})]);
+    case 'memo':return notesCard(false,style?.design);
+    case 'tasks':return notesCard(true,style?.design);
     case 'battery':
       final charging = batteryState == BatteryState.charging;
       return ReadingCard(label: charging ? '배터리 · 충전 중' : '배터리',
