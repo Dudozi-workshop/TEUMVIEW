@@ -9,11 +9,13 @@ import 'package:path_provider/path_provider.dart';
 import 'layout.dart';
 import 'reading_card.dart';
 import 'weather.dart';
+import 'desk_cards.dart';
 import 'calendar_widgets.dart';
 
 const widgetLabels = {'clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진'};
 class DashboardContent extends StatefulWidget {
-  const DashboardContent({super.key,required this.tile,required this.prefs,required this.now,required this.editing});
+  const DashboardContent({super.key,required this.tile,required this.prefs,required this.now,required this.editing,this.deskStyle,this.deskInk});
+  final DeskStyle? deskStyle; final Color? deskInk;
   final Tile tile; final SharedPreferences prefs; final DateTime now; final bool editing;
   @override State<DashboardContent> createState()=>_ContentState();
 }
@@ -38,7 +40,7 @@ class _ContentState extends State<DashboardContent> {
     }
   }
   @override void initState(){super.initState();if(widget.tile.kind=='battery'){refresh();poll=Timer.periodic(const Duration(seconds:30),(_)=>refresh());}else if(widget.tile.kind=='weather'){refreshWeather();poll=Timer.periodic(const Duration(minutes:15),(_)=>refreshWeather());}}
-  Future<void> refresh() async {try {final l=await battery.batteryLevel;final s=await battery.batteryState;if(mounted)setState((){level=l;batteryState=s;});}catch(_){if(mounted)setState(()=>level=null);}}
+  Future<void> refresh() async {try {final l=await battery.batteryLevel;final s=await battery.batteryState;if(mounted)setState((){level=l>=0&&l<=100?l:null;batteryState=s;});}catch(_){if(mounted)setState(()=>level=null);}}
   @override void dispose(){poll?.cancel();super.dispose();}
   Future<void> save(String value) async {await widget.prefs.setString(storageKey,value);if(mounted)setState((){});}
   Future<String?> prompt(String title, String initial) {
@@ -57,7 +59,15 @@ class _ContentState extends State<DashboardContent> {
   Future<void> pickPhoto() async {try{final picked=await ImagePicker().pickImage(source:ImageSource.gallery);if(picked==null)return;final dir=await getApplicationDocumentsDirectory();final file=await File(picked.path).copy('${dir.path}/photo_${widget.tile.id}_${DateTime.now().microsecondsSinceEpoch}');await save(file.path);}catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('사진을 불러오지 못했습니다.')));}}
   String two(int n)=>n.toString().padLeft(2,'0');
   Future<void> setWeatherLocation() async {
-    final value = await prompt('위도, 경도', saved);
+    final picked = await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(
+      child:ListView(shrinkWrap:true,children:[
+        const ListTile(title:Text('날씨 위치')),
+        for(final (city,coordinates) in const [('서울','37.57,126.98'),('부산','35.18,129.08'),('제주','33.50,126.53')])
+          ListTile(leading:const Icon(Icons.place_outlined),title:Text(city),onTap:()=>Navigator.pop(ctx,coordinates)),
+        ListTile(leading:const Icon(Icons.edit_location_alt_outlined),title:const Text('좌표 직접 입력'),onTap:()=>Navigator.pop(ctx,'manual')),
+      ])));
+    if(picked==null||!mounted)return;
+    final value = picked=='manual' ? await prompt('위도, 경도', saved) : picked;
     if (value == null || !mounted) return;
     final parts = value.split(',');
     final lat = double.tryParse(parts.first.trim());
@@ -95,7 +105,15 @@ class _ContentState extends State<DashboardContent> {
 
   Widget panel(String title,List<Widget> children)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelMedium?.copyWith(color:Theme.of(context).colorScheme.onSurfaceVariant,fontWeight:FontWeight.w500)),const SizedBox(height:8),Expanded(child:ListView(padding:EdgeInsets.zero,children:children))]);
   Widget action(String text,VoidCallback callback)=>Align(alignment:Alignment.centerLeft,child:TextButton(style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:4,vertical:4),minimumSize:const Size(48,48)),onPressed:widget.editing?null:callback,child:Text(text)));
-  @override Widget build(BuildContext context){final now=widget.now;switch(widget.tile.kind){
+  @override Widget build(BuildContext context){final now=widget.now;
+    final style=widget.deskStyle;
+    if(style!=null){
+      return DeskFace(kind:widget.tile.kind,style:style,now:now,ink:widget.deskInk!,
+        weather:weather,weatherStatus:weatherBusy?'기온 확인 중':weatherError?'다시 시도':'위치 설정',
+        weatherDetail:weatherError&&weather!=null?'${two(weather!.fetchedAt.hour)}:${two(weather!.fetchedAt.minute)} 기준':null,
+        battery:level,charging:batteryState==BatteryState.charging,onWeatherTap:widget.editing?null:weatherOptions);
+    }
+    switch(widget.tile.kind){
     case 'clock':
       return ReadingCard(label: '현재 시각',
         value: '${two(now.hour)}:${two(now.minute)}', large: true);

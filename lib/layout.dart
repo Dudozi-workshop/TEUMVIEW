@@ -12,34 +12,38 @@ class Tile {
   factory Tile.fromJson(Map<String,dynamic> m)=>Tile(m['id'] as String,m['kind'] as String,m['x'] as int,m['y'] as int,m['w'] as int,m['h'] as int);
 }
 class Board {
-  Board(this.cols,this.rows,List<Tile> tiles): tiles=List.unmodifiable(tiles);
+  Board(this.cols,this.rows,List<Tile> tiles,{this.desk = false}): tiles=List.unmodifiable(tiles);
   final int cols,rows;
+  final bool desk;
   final List<Tile> tiles;
   bool fits(Tile t)=>t.x>=0 && t.y>=0 && t.w>0 && t.h>0 && t.x+t.w<=cols && t.y+t.h<=rows && !tiles.any((b)=>b.id!=t.id && b.overlaps(t));
-  Board? put(Tile t)=>fits(t)?Board(cols,rows,[...tiles.where((b)=>b.id!=t.id),t]):null;
-  Board remove(String id)=>Board(cols,rows,tiles.where((t)=>t.id!=id).toList());
-  String encode()=>jsonEncode(tiles.map((t)=>t.toJson()).toList());
+  Board? put(Tile t)=>fits(t)?Board(cols,rows,[...tiles.where((b)=>b.id!=t.id),t],desk:desk):null;
+  Board remove(String id)=>Board(cols,rows,tiles.where((t)=>t.id!=id).toList(),desk:desk);
+  String encode() {
+    final items = tiles.map((t) => t.toJson()).toList();
+    return jsonEncode(desk ? {'template':'desk','tiles':items} : items);
+  }
   static Board defaults(bool wide)=>wide?Board(8,4,const [Tile('clock','clock',0,0,5,4),Tile('date','date',5,0,3,2)]):Board(4,8,const [Tile('clock','clock',0,0,4,4),Tile('date','date',0,4,4,2)]);
   static Board preset(bool wide, String kind) {
     final kinds = switch(kind) {
       'work' => ['clock','agenda','tasks','memo'],
-      'desk' => ['clock','date','weather','battery'],
+      'desk' => ['clock','weather','battery','calendar'],
       'photo' => ['photo','clock','date','dday'],
       _ => <String>[],
     };
     if(kinds.isEmpty) return defaults(wide);
     if (kind == 'desk') {
-      return wide ? Board(8, 4, const [
-        Tile('preset_clock', 'clock', 0, 0, 4, 4),
-        Tile('preset_date', 'date', 4, 0, 4, 2),
-        Tile('preset_weather', 'weather', 4, 2, 2, 2),
-        Tile('preset_battery', 'battery', 6, 2, 2, 2),
-      ]) : Board(4, 8, const [
-        Tile('preset_clock', 'clock', 0, 0, 4, 3),
-        Tile('preset_date', 'date', 0, 3, 4, 2),
-        Tile('preset_weather', 'weather', 0, 5, 2, 3),
-        Tile('preset_battery', 'battery', 2, 5, 2, 3),
-      ]);
+      return wide ? Board(40, 20, const [
+        Tile('preset_clock', 'clock', 1, 1, 20, 11),
+        Tile('preset_weather', 'weather', 2, 13, 9, 5),
+        Tile('preset_battery', 'battery', 12, 13, 9, 5),
+        Tile('preset_calendar', 'calendar', 23, 2, 15, 16),
+      ],desk:true) : Board(20, 40, const [
+        Tile('preset_clock', 'clock', 1, 3, 18, 10),
+        Tile('preset_weather', 'weather', 1, 15, 9, 4),
+        Tile('preset_battery', 'battery', 11, 15, 8, 4),
+        Tile('preset_calendar', 'calendar', 1, 20, 18, 14),
+      ],desk:true);
     }
     return Board(wide?8:4,wide?4:8,[
       for(var i=0;i<kinds.length;i++)
@@ -50,8 +54,11 @@ class Board {
     final fallback=defaults(wide);
     if(raw==null)return fallback;
     try {
-      var b=Board(fallback.cols,fallback.rows,[]);
-      for(final m in jsonDecode(raw) as List){
+      final data = jsonDecode(raw);
+      final desk = data is Map && data['template'] == 'desk';
+      final shape = desk ? preset(wide,'desk') : fallback;
+      var b=Board(shape.cols,shape.rows,[],desk:desk);
+      for(final m in (desk ? data['tiles'] : data) as List){
         final t=Tile.fromJson(m as Map<String,dynamic>);
         if(b.tiles.any((a)=>a.id==t.id)||!widgetKinds.contains(t.kind))return fallback;
         final next=b.put(t); if(next==null)return fallback; b=next;

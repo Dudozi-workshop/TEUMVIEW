@@ -1,0 +1,52 @@
+import 'package:flutter/material.dart';
+import 'desk_cards.dart';
+
+class DeskStyleSheet extends StatefulWidget {
+  const DeskStyleSheet({super.key,required this.kind,required this.initial,required this.preview,required this.wall});
+  final String kind;
+  final DeskStyle initial;
+  final Widget Function(DeskStyle) preview;
+  final Color wall;
+  @override State<DeskStyleSheet> createState()=>_DeskStyleSheetState();
+}
+class _DeskStyleSheetState extends State<DeskStyleSheet>{
+  late DeskStyle style=widget.initial;
+  void change({String? design,int? color,int? opacity})=>setState((){
+    style=DeskStyle(design??style.design,color??style.rgb,opacity??style.opacity);
+  });
+  @override Widget build(BuildContext context){
+    final options=deskDesigns[widget.kind]!;
+    final groups=widget.kind=='clock'?{
+      '디지털':['light','segment'],'아날로그':['twelve','four'],'그래픽':['flip','orbit']
+    }:{widget.kind=='calendar'?'보기':'디자인':options.keys.toList()};
+    final header=Row(children:[const Expanded(child:Text('카드 꾸미기',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),
+        IconButton(tooltip:'취소',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
+        FilledButton(onPressed:()=>Navigator.pop(context,style),child:const Text('적용'))]);
+    final preview=Container(height:108,decoration:BoxDecoration(color:widget.wall,borderRadius:BorderRadius.circular(14)),
+        padding:const EdgeInsets.all(10),child:DecoratedBox(decoration:BoxDecoration(color:style.surface,
+          borderRadius:BorderRadius.circular(12)),child:Padding(padding:const EdgeInsets.all(7),child:widget.preview(style))));
+    final controls=ListView(padding:const EdgeInsets.symmetric(horizontal:4),children:[
+      for(final group in groups.entries)...[const SizedBox(height:12),Text(group.key),
+        Wrap(spacing:8,children:[for(final id in group.value)ChoiceChip(label:Text(options[id]!),
+          selected:style.design==id,onSelected:(_)=>change(design:id))])],
+      const SizedBox(height:12),const Text('배경색'),
+      Wrap(spacing:4,children:[for(final (i,color) in deskColors.indexed)
+        IconButton(tooltip:const ['아이보리','세이지','하늘','살구','차콜'][i],onPressed:()=>change(color:color),
+          icon:CircleAvatar(backgroundColor:Color(color),child:style.rgb==color?Icon(Icons.check,
+            color:Color(color).computeLuminance()>.32?Colors.black:Colors.white):null)),
+        SizedBox(width:115,child:TextFormField(key:ValueKey(style.rgb),initialValue:style.rgb.toRadixString(16).substring(2).toUpperCase(),
+          maxLength:6,decoration:const InputDecoration(prefixText:'#',counterText:'',labelText:'직접 입력'),
+          onChanged:(text){if(RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(text))change(color:0xff000000|int.parse(text,radix:16));}))]),
+      Row(children:[const Text('불투명도'),Expanded(child:Slider(value:style.opacity.toDouble(),max:100,divisions:100,
+        onChanged:(v)=>change(opacity:v.round()))),Text('${style.opacity}%')])
+    ]);
+    return SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
+      header,const SizedBox(height:8),Expanded(child:LayoutBuilder(builder:(context,c){
+        if(c.maxWidth>520 && c.maxWidth>c.maxHeight){
+          return Row(children:[Expanded(child:preview),const SizedBox(width:16),Expanded(child:controls)]);
+        }
+        return Column(children:[preview,const SizedBox(height:4),Expanded(child:controls)]);
+      }))
+    ])));
+  }
+}

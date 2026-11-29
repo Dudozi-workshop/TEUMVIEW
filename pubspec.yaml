@@ -23,3 +23,16 @@ dev_dependencies:
   flutter_lints: ^5.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - assets/desk/sage.jpg
+    - assets/desk/OpenSans-notices.txt
+    - assets/desk/OpenSans-Apache.txt
+    - assets/desk/DSEG-OFL.txt
+  fonts:
+    - family: DeskLight
+      fonts:
+        - asset: assets/desk/OpenSans-Light.ttf
+          weight: 300
+    - family: DeskSegment
+      fonts:
+        - asset: assets/desk/DSEG7Classic-Regular.ttf
