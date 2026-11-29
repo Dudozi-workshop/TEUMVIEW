@@ -14,10 +14,28 @@ p=Path('android/app/src/main/AndroidManifest.xml')
 s=p.read_text()
 if 'android.permission.INTERNET' not in s:
     s=s.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+if 'android.permission.READ_CALENDAR' not in s:
+    s=s.replace('<application','<uses-permission android:name="android.permission.READ_CALENDAR" />\n    <application',1)
 s=s.replace('android:label="teumview"', 'android:label="틈뷰"')
+if '.PanelDreamService' not in s:
+    service = """        <service
+            android:name=".PanelDreamService"
+            android:label="틈뷰"
+            android:exported="true"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+    """
+    s=s.replace('</application>',service+'</application>',1)
 p.write_text(s)
 PY
 if [ -d branding/android-res ]; then
   cp -R branding/android-res/. android/app/src/main/res/
 fi
+kt_dir=android/app/src/main/kotlin/com/dudozi/teumview
+mkdir -p "$kt_dir"
+cp platform/android/*.kt "$kt_dir/"
 flutter pub get

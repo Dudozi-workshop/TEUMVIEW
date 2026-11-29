@@ -7,8 +7,8 @@ class FileBackup {
   FileBackup(this.store);
   final BoardStore store;
   static const maxBytes = 40 * 1024 * 1024;
-  Future<String> export() async {
-    final root = jsonDecode(store.export()) as Map;
+  Future<String> export({bool includePersonal=false}) async {
+    final root = jsonDecode(store.export(includePersonal:includePersonal)) as Map;
     final settings = root['settings'] as Map;
     final assets = <String,String>{};
     final dir = await getApplicationDocumentsDirectory();
@@ -27,7 +27,7 @@ class FileBackup {
     }
     for (final key in settings.keys.toList()) {
       final value = settings[key];
-      if (key.toString().startsWith('content_') && value is String && (value.startsWith('${dir.path}/photo_') || value.startsWith('${dir.path}/restore_'))) {
+      if ((key.toString().startsWith('content_') || key.toString().startsWith('board_photo_')) && value is String && (value.startsWith('${dir.path}/photo_') || value.startsWith('${dir.path}/restore_'))) {
         settings[key] = {'asset':await pack(value)};
       } else if (key == 'custom_skin' && value is String) {
         final skin = jsonDecode(value) as Map;
@@ -64,7 +64,8 @@ class FileBackup {
     try {
       for (final key in settings.keys.toList()) {
         final value = settings[key];
-        if (key.startsWith('content_') && value is Map) {settings[key] = await unpack(value);}
+        if (key.startsWith('board_photo_') && value is! Map) throw const FormatException('Invalid panel photo');
+        if ((key.startsWith('content_') || key.startsWith('board_photo_')) && value is Map) {settings[key] = await unpack(value);}
         else if (key == 'custom_skin' && value is String) {
           final skin = jsonDecode(value) as Map;
           if (skin['photo'] is Map) skin['photo'] = await unpack(skin['photo']);

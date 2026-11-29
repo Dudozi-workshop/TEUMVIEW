@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'file_backup.dart';
 import 'dart:async';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -9,6 +11,12 @@ import 'custom_skin.dart';
 import 'skin.dart';
 export 'skin.dart' show Skin;
 import 'layout.dart';
+import 'panel_display.dart';
+import 'panel_appearance.dart';
+import 'focus_timer.dart';
+import 'desk_cards.dart';
+import 'desk_style_sheet.dart';
+import 'tile_frame.dart';
 import 'board_store.dart';
 import 'display_policy.dart';
 import 'dashboard_content.dart';
@@ -22,9 +30,26 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  if (WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/standby') {
+    final store=BoardStore(prefs);
+    if(standbyTarget(store,DateTime.now().hour)==null){
+      await standbyChannel.invokeMethod<void>('dismiss');
+      return;
+    }
+    unawaited(CalendarService.instance.refreshDeviceQuietly(prefs));
+    runApp(MaterialApp(debugShowCheckedModeBanner:false,theme:ThemeData.dark(),
+      home:const SizedBox.shrink(),
+      onGenerateInitialRoutes:(_)=>[MaterialPageRoute<void>(settings:const RouteSettings(name:'/standby'),
+        builder:(_)=>Scaffold(body:PanelDisplay(store:store,standby:true)))]));
+    return;
+  }
+  await BoardStore(prefs).initialize();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   // OAuth failures must not prevent the offline dashboard from starting.
-  try { await CalendarService.instance.initialize(); } catch (e) { debugPrint('Calendar init unavailable: $e'); }
+  if(CalendarService.instance.device(prefs)){unawaited(CalendarService.instance.refreshDeviceQuietly(prefs));}
+  else if(CalendarService.instance.selected(prefs).isNotEmpty){
+    unawaited(CalendarService.instance.initialize().catchError((Object e){debugPrint('Calendar init unavailable: $e');}));
+  }
   runApp(Teumview(prefs: prefs));
 }
 
@@ -65,28 +90,107 @@ class _TeumviewState extends State<Teumview> {
     final effective=isNightActive?const CustomSkin():custom;
     final style = effective.apply(SkinStyle.resolve(activeSkin.name));
     final surface = style.surface;
-    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: Builder(builder: (context) => Dashboard(key:ValueKey(revision), prefs: widget.prefs, surface: surface.withOpacity(style.cardOpacity), radius:style.radius, photo:effective.photo, burnin:burnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
+    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: Builder(builder: (context) => Dashboard(key:ValueKey(revision), prefs: widget.prefs, surface: surface.withOpacity(style.cardOpacity), radius:style.radius, photo:effective.photo, blackout:isNightActive, burnin:burnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
 SwitchListTile(title:const Text('저전력 모드'),subtitle:const Text('시계 갱신을 분 단위로 변경'),value:lowPower,onChanged:(v){setState(()=>lowPower=v);update((){});widget.prefs.setBool('low_power',v);}),
-ListTile(title:Text(brightness==null?'시스템 밝기':'화면 밝기 ${(brightness!*100).round()}%'),subtitle:Slider(min:0.05,max:1,value:brightness??0.5,onChanged:(v){setState(()=>brightness=v);update((){});},onChangeEnd:(v)async{await widget.prefs.setDouble('brightness',v);await applyBrightness();}),trailing:IconButton(tooltip:'시스템 밝기 복원',icon:const Icon(Icons.restart_alt),onPressed:()async{setState(()=>brightness=null);update((){});await widget.prefs.remove('brightness');await applyBrightness();})), const SettingsSection('스킨'),ListTile(title:const Text('사용자 스킨'),onTap:()async{final result=await showModalBottomSheet<CustomSkin>(context:context,isScrollControlled:true,builder:(_)=>CustomSkinEditor(initial:custom));if(result!=null&&mounted){await widget.prefs.setString('custom_skin',result.encode());if(mounted)setState(()=>custom=result);}}), const SettingsSection('화면 보호'),SwitchListTile(title:const Text('번인 완화 위치 이동'),value:burnin,onChanged:(v){setState(()=>burnin=v);update((){});widget.prefs.setBool('burnin',v);}), const SettingsSection('외부 연동'),ListTile(title:const Text('Google Calendar'),subtitle:const Text('읽기 전용 · 일정 연동'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CalendarSettingsPage(prefs:widget.prefs)))), const SettingsSection('데이터 관리'),ListTile(title:const Text('백업 파일 저장'),onTap:()async{try{final raw=await FileBackup(store).export();await FilePicker.platform.saveFile(fileName:'teumview_backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:Uint8List.fromList(utf8.encode(raw)));}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('백업 실패')));}}), ListTile(title:const Text('백업 파일 복원'),onTap:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('현재 설정을 덮어쓸까요?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('복원'))]));if(confirmed!=true||!context.mounted)return;try{final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json']);if(result==null)return;final path=result.files.single.path;if(path==null)throw const FormatException();final file=File(path);if(await file.length()>FileBackup.maxBytes*2)throw const FormatException();await FileBackup(store).restore(await file.readAsString());if(!mounted)return;setState((){revision++;brightness=widget.prefs.getDouble('brightness');lowPower=widget.prefs.getBool('low_power')??false;custom=CustomSkin.decode(widget.prefs.getString('custom_skin'));skin=Skin.values.firstWhere((s)=>s.name==widget.prefs.getString('skin'),orElse:()=>Skin.dark);night=widget.prefs.getBool('night')??false;awake=widget.prefs.getBool('awake')??false;burnin=widget.prefs.getBool('burnin')??false;});await applyBrightness();WakelockPlus.toggle(enable:awake);if(context.mounted)Navigator.pop(context);}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('복원 실패')));}}), const SettingsSection('기본 스킨'),for (final option in Skin.values) RadioListTile<Skin>(title: Text(SkinStyle.resolve(option.name).label), secondary: SkinPreview(style: SkinStyle.resolve(option.name)), value: option, groupValue: skin, onChanged: (value) { if (value == null) return; setState(() => skin = value); update(() {}); widget.prefs.setString('skin', value.name); }), const SettingsSection('프리미엄 스킨'),for(final premium in SkinStyle.premiumCatalog) ListTile(leading:SkinPreview(style:premium),title:Text(premium.label),subtitle:const Text('미리보기 · 출시 준비 중'),trailing:const Icon(Icons.lock_outline),onTap:()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text(premium.label),content:Column(mainAxisSize:MainAxisSize.min,children:[SkinPreview(style:premium),const SizedBox(height:12),const Text('영구 구매 상품으로 출시 예정입니다. 현재 결제는 지원하지 않습니다.')]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('닫기')),FilledButton(onPressed:(){Navigator.pop(ctx);Navigator.push(context,MaterialPageRoute(builder:(_)=>PremiumSkinDemo(style:premium)));},child:const Text('전체 화면 미리보기'))]))),const SettingsSection('화면 유지'),SwitchListTile(title: const Text('야간 OLED 모드 (22:00–07:00)'),value:night,onChanged:(value){setState(()=>night=value);update((){});widget.prefs.setBool('night',value);}), SwitchListTile(title: const Text('화면 항상 켜기'), value: awake, onChanged: (value) { setState(() => awake = value); update(() {}); widget.prefs.setBool('awake', value); WakelockPlus.toggle(enable: value); })]))))))));
+ListTile(title:Text(brightness==null?'시스템 밝기':'화면 밝기 ${(brightness!*100).round()}%'),subtitle:Slider(min:0.05,max:1,value:brightness??0.5,onChanged:(v){setState(()=>brightness=v);update((){});},onChangeEnd:(v)async{await widget.prefs.setDouble('brightness',v);await applyBrightness();}),trailing:IconButton(tooltip:'시스템 밝기 복원',icon:const Icon(Icons.restart_alt),onPressed:()async{setState(()=>brightness=null);update((){});await widget.prefs.remove('brightness');await applyBrightness();})), const SettingsSection('스킨'),ListTile(title:const Text('사용자 스킨'),onTap:()async{final result=await showModalBottomSheet<CustomSkin>(context:context,isScrollControlled:true,builder:(_)=>CustomSkinEditor(initial:custom));if(result!=null&&mounted){await widget.prefs.setString('custom_skin',result.encode());if(mounted)setState(()=>custom=result);}}), const SettingsSection('화면 보호'),ListTile(leading:const Icon(Icons.bedtime_outlined),title:const Text('충전·대기 화면'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>StandbySettings(store:store)))),SwitchListTile(title:const Text('번인 완화 위치 이동'),value:burnin,onChanged:(v){setState(()=>burnin=v);update((){});widget.prefs.setBool('burnin',v);}), const SettingsSection('외부 연동'),ListTile(title:const Text('Google Calendar'),subtitle:const Text('읽기 전용 · 일정 연동'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CalendarSettingsPage(prefs:widget.prefs)))), const SettingsSection('데이터 관리'),ListTile(title:const Text('백업 파일 저장'),onTap:()async{try{final personal=await showDialog<bool>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('백업할 항목'),children:[
+ SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,false),child:const Text('구성·디자인만 저장')),
+ SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,true),child:const Text('개인 작성 내용과 사진도 포함'))]));
+ if(personal==null)return;
+ final raw=await FileBackup(store).export(includePersonal:personal);await FilePicker.platform.saveFile(fileName:'teumview_backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:Uint8List.fromList(utf8.encode(raw)));}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('백업 실패')));}}), ListTile(title:const Text('백업 파일 복원'),onTap:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('현재 설정을 덮어쓸까요?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('복원'))]));if(confirmed!=true||!context.mounted)return;try{final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json']);if(result==null)return;final path=result.files.single.path;if(path==null)throw const FormatException();final file=File(path);if(await file.length()>FileBackup.maxBytes*2)throw const FormatException();await FileBackup(store).restore(await file.readAsString());if(!mounted)return;setState((){revision++;brightness=widget.prefs.getDouble('brightness');lowPower=widget.prefs.getBool('low_power')??false;custom=CustomSkin.decode(widget.prefs.getString('custom_skin'));skin=Skin.values.firstWhere((s)=>s.name==widget.prefs.getString('skin'),orElse:()=>Skin.dark);night=widget.prefs.getBool('night')??false;awake=widget.prefs.getBool('awake')??false;burnin=widget.prefs.getBool('burnin')??false;});await applyBrightness();WakelockPlus.toggle(enable:awake);if(context.mounted)Navigator.pop(context);}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('복원 실패')));}}), const SettingsSection('기본 스킨'),for (final option in Skin.values) RadioListTile<Skin>(title: Text(SkinStyle.resolve(option.name).label), secondary: SkinPreview(style: SkinStyle.resolve(option.name)), value: option, groupValue: skin, onChanged: (value) { if (value == null) return; setState(() => skin = value); update(() {}); widget.prefs.setString('skin', value.name); }), const SettingsSection('프리미엄 스킨'),for (final premium in SkinStyle.premiumCatalog)
+  ListTile(
+    leading: SkinPreview(style: premium),
+    title: Text(premium.label),
+    subtitle: const Text('전체 화면 미리보기'),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Theme(data:premium.theme(),child:Scaffold(appBar:AppBar(title:Text('${premium.label} · 내 패널 미리보기')),body:SafeArea(child:PanelDisplay(store:store,id:store.active,skin:premium)))),
+    )),
+  ),
+const SettingsSection('화면 유지'),SwitchListTile(title: const Text('야간 OLED 모드 (22:00–07:00)'),value:night,onChanged:(value){setState(()=>night=value);update((){});widget.prefs.setBool('night',value);}), SwitchListTile(title: const Text('화면 항상 켜기'), value: awake, onChanged: (value) { setState(() => awake = value); update(() {}); widget.prefs.setBool('awake', value); WakelockPlus.toggle(enable: value); })]))))))));
   }
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.prefs, required this.surface, required this.onSettings, required this.burnin,required this.lowPower,required this.radius,required this.photo});
+  const Dashboard({super.key, required this.prefs, required this.surface, required this.onSettings, required this.burnin,required this.lowPower,required this.radius,required this.photo,this.blackout=false});
   final SharedPreferences prefs;
   final Color surface;
   final double radius;
   final String? photo;
   final VoidCallback onSettings;
-  final bool burnin,lowPower;
+  final bool burnin,lowPower,blackout;
   @override
   State<Dashboard> createState()=>_DashboardState();
 }
-class _DashboardState extends State<Dashboard> {
+class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
+  Timer? dotsTimer;
+  double travel=0;
+  bool dots=false,standby=false,foreground=true;
+  DateTime touched=DateTime.now();
+  void resetIdle(){touched=DateTime.now();}
+  @override void didChangeAppLifecycleState(AppLifecycleState state){
+    foreground=state==AppLifecycleState.resumed;
+    if(CalendarService.instance.device(widget.prefs)){
+      if(foreground){unawaited(CalendarService.instance.refreshDeviceQuietly(widget.prefs));}
+      else{CalendarService.instance.hideDeviceEvents();}
+    }
+    resetIdle();
+    if(!foreground && standby && mounted)setState(()=>standby=false);
+  }
+  Future<void> swipe(int offset) async {
+    final ids=store.ids;
+    if(editing || ids.length<2)return;
+    final next=ids[(ids.indexOf(active)+offset)%ids.length];
+    await switchBoard(next);
+    if(!mounted)return;
+    dotsTimer?.cancel();
+    setState(()=>dots=true);
+    dotsTimer=Timer(const Duration(milliseconds:950),(){if(mounted)setState(()=>dots=false);});
+  }
+  Future<void> newPanel()async {
+    final choice=await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
+      for(final e in {...BoardStore.templates,'empty':'빈 패널'}.entries) ListTile(title:Text(e.value),onTap:()=>Navigator.pop(ctx,e.key))])));
+    if(choice!=null && mounted){await store.create(template:choice);if(mounted)await switchBoard(store.active);}
+  }
+  Future<void> previewSet() async {
+    final choice=await showModalBottomSheet<SkinStyle>(context:context,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
+      for(final style in [...freePanelSets,...SkinStyle.premiumCatalog])ListTile(
+        leading:SkinPreview(style:style),title:Text(style.label),subtitle:freePanelSets.contains(style)?null:const Text('프리미엄 미리보기'),
+        onTap:()=>Navigator.pop(ctx,style))])));
+    if(choice==null || !mounted)return;
+    final panel=active;
+    final apply=await Navigator.push<bool>(context,MaterialPageRoute(builder:(ctx)=>Theme(data:choice.theme(),child:Scaffold(
+      appBar:AppBar(title:Text(choice.label),actions:[if(freePanelSets.contains(choice))TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('적용'))]),
+      body:SafeArea(child:PanelDisplay(store:store,id:panel,skin:choice))))));
+    if(apply==true && mounted){
+      await PanelAppearance(store,panel).apply(choice);
+      if(mounted)setState((){});
+    }
+  }
+  Future<void> wallPicker()async {
+    final panel=active;
+    final value=await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
+      ListTile(leading:const Icon(Icons.add_photo_alternate_outlined),title:const Text('내 사진'),onTap:()=>Navigator.pop(ctx,'photo')),
+      for(final e in wallpapers.entries)ListTile(leading:Image.asset('assets/desk/${e.key}.jpg',width:64,fit:BoxFit.cover),title:Text(e.value.$1),onTap:()=>Navigator.pop(ctx,e.key))])));
+    if(value==null || !mounted)return;
+    try{
+      if(value=='photo'){
+        final picked=await ImagePicker().pickImage(source:ImageSource.gallery);
+        if(picked==null || !mounted)return;
+        final dir=await getApplicationDocumentsDirectory();
+        final file=await File(picked.path).copy('${dir.path}/photo_wall_${DateTime.now().microsecondsSinceEpoch}');
+        await widget.prefs.setString('board_photo_$panel',file.path);
+      }else{
+        await widget.prefs.setString('board_wall_$panel',value);
+        await widget.prefs.remove('board_photo_$panel');
+      }
+      if(mounted)setState((){});
+    }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('배경 사진을 저장하지 못했어요.')));}
+
+  }
   late final store=BoardStore(widget.prefs);
   late String active=store.active;
   late final boards=<bool,Board>{for(final wide in [false,true]) wide:store.load(active,wide)};
-  Future<void> switchBoard(String id) async {await store.select(id);if(!mounted)return;setState((){active=id;selected=null;preview=null;for(final wide in [false,true]){boards[wide]=store.load(id,wide);undo[wide]!.clear();redo[wide]!.clear();}});}
+  Future<void> switchBoard(String id) async {await store.select(id);if(!mounted)return;setState((){active=id;selected=null;preview=null;for(final wide in [false,true]){boards[wide]=store.load(id,wide);undo[wide]!.clear();redo[wide]!.clear();}initialLayouts..clear()..addAll(boards);originalStyles.clear();});}
   Future<void> renameBoard() async {
     String value=store.name(active);
     final result=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('대시보드 이름 변경'),content:TextFormField(initialValue:value,maxLength:40,onChanged:(v)=>value=v),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,value),child:const Text('저장'))]));
@@ -101,79 +205,230 @@ class _DashboardState extends State<Dashboard> {
   }
   final undo=<bool,List<Board>>{false:[],true:[]};
   final redo=<bool,List<Board>>{false:[],true:[]};
+  final initialLayouts=<bool,Board>{};
+  final originalStyles=<String,String?>{};
+  void beginEdit([String? id]){
+    if(!editing){
+      initialLayouts.clear();
+      initialLayouts.addAll(boards);
+      originalStyles.clear();
+    }
+    setState((){editing=true;selected=id;});
+  }
+  Future<void> cancelEdit()async{
+    final panel=active;
+    final originals=Map<String,String?>.of(originalStyles);
+    for(final e in initialLayouts.entries){
+      if(boards[e.key]?.encode()!=e.value.encode())await widget.prefs.setString(store.key(panel,e.key),e.value.encode());
+    }
+    for(final e in originals.entries){
+      if(e.value==null){await widget.prefs.remove(e.key);}else{await widget.prefs.setString(e.key,e.value!);}
+    }
+    if(!mounted || panel!=active)return;
+    boards.addAll(initialLayouts);
+    finishEditing();
+  }
   bool editing=false;
   Tile? preview;
   String? selected;
   DateTime now=DateTime.now();
   Timer? timer;
   @override
-  void initState(){super.initState();if(!(widget.prefs.getBool('intro_seen')??false)){WidgetsBinding.instance.addPostFrameCallback((_)async{if(!mounted)return;await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:const Text('나만의 대시보드, 틈뷰'),content:const Text('화면을 길게 누르면 편집할 수 있어요. 추천 템플릿에서 시작하거나 위젯을 자유롭게 배치해 보세요.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('시작하기'))]));await widget.prefs.setBool('intro_seen',true);});}timer=Timer.periodic(const Duration(seconds:1),(_){if(mounted){final next=DateTime.now();if(!widget.lowPower||next.minute!=now.minute||next.hour!=now.hour||next.day!=now.day)setState(()=>now=next);}});}
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if(widget.prefs.getBool('intro_seen')!=true){
+      store.initialize().then((_){if(mounted)switchBoard(store.active);});
+    }
+    timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final next = DateTime.now();
+      final minutes=int.tryParse(widget.prefs.getString('standby_idle')??'5')??5;
+      final running=boards.values.expand((b)=>b.tiles).where((t)=>t.kind=='timer').any((t){
+        final clock=FocusClock(widget.prefs.getString('content_${t.id}')??'');
+        return clock.end>next.millisecondsSinceEpoch;
+      });
+      if(!foreground || editing || running || ModalRoute.of(context)?.isCurrent!=true)resetIdle();
+      if(minutes>0 && next.difference(touched).inMinutes>=minutes && widget.prefs.getBool('standby_enabled')==true){
+        final elsewhere=store.ids.where((id)=>id!=active).any((id)=>[false,true].any((wide)=>store.load(id,wide).tiles.any((t)=>t.kind=='timer' && FocusClock(widget.prefs.getString('content_${t.id}')??'').end>next.millisecondsSinceEpoch)));
+        if(elsewhere)resetIdle();
+      }
+      if(!standby && minutes>0 && next.difference(touched).inMinutes>=minutes && standbyTarget(store,next.hour)!=null){
+        setState(()=>standby=true);
+      }
+      if (running || !widget.lowPower || next.minute != now.minute ||
+          next.hour != now.hour || next.day != now.day) {
+        setState(() => now = next);
+      }
+    });
+  }
+
+  Future<void> chooseTemplate({bool firstRun = false}) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => SafeArea(child: ListView(
+        padding: const EdgeInsets.only(bottom: 8),
+        shrinkWrap: true,
+        children: [
+          ListTile(
+            title: Text(firstRun ? '어떤 대시보드로 시작할까요?' : '추천 템플릿'),
+            subtitle: Text(firstRun ? '카드를 길게 누르면 언제든 편집할 수 있어요.' : '현재 방향의 배치를 바꿉니다. 실행 취소할 수 있어요.'),
+          ),
+          for (final (key, label, icon) in const [
+            ('desk', '데스크', Icons.schedule),
+            ('planner', '플래너', Icons.event_note),
+            ('focus','포커스',Icons.timer_outlined),
+            ('photo', '사진 중심', Icons.photo_outlined),
+          ])
+            ListTile(
+              leading: Icon(icon),
+              title: Text(label),
+              subtitle: Text(Board.preset(false, key).tiles.map((t) => widgetLabels[t.kind]!).join(' · ')),
+              onTap: () => Navigator.pop(ctx, key),
+            ),
+          if (firstRun) TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('기본 시계로 시작'),
+          ),
+        ],
+      )),
+    );
+    if (choice == null || !mounted) return;
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final wide = size.width - padding.horizontal > size.height - padding.vertical;
+    final prefix = '${active}_${DateTime.now().microsecondsSinceEpoch}';
+    void apply(bool orientation) {
+      final preset = Board.preset(orientation, choice);
+      commit(orientation, Board(preset.cols, preset.rows, [
+        for (final t in preset.tiles) Tile('${prefix}_${t.id}', t.kind,t.x,t.y,t.w,t.h),
+      ],desk:preset.desk));
+    }
+    apply(wide);
+    if(choice=='desk' && (firstRun || !widget.prefs.containsKey(store.key(active,!wide))))apply(!wide);
+    setState(() {
+      editing = !(firstRun && choice=='desk');
+      selected = null;
+      preview = null;
+    });
+  }
+
   @override
-  void dispose(){timer?.cancel();super.dispose();}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);dotsTimer?.cancel();timer?.cancel();super.dispose();}
   void save(bool wide,Board b){setState(()=>boards[wide]=b);widget.prefs.setString(store.key(active,wide),b.encode());}
   void commit(bool wide,Board? b){if(b!=null&&b.encode()==boards[wide]!.encode())return;if(b==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('배치 공간이 부족하거나 다른 위젯과 겹칩니다.'),duration:Duration(seconds:1)));return;}undo[wide]!.add(boards[wide]!);redo[wide]!.clear();save(wide,b);}
   void history(bool wide,bool back){final from=(back?undo:redo)[wide]!;final to=(back?redo:undo)[wide]!;if(from.isEmpty)return;to.add(boards[wide]!);save(wide,from.removeLast());}
-  void add(bool wide,String kind){final b=boards[wide]!;for(var y=0;y<b.rows;y++){for(var x=0;x<b.cols;x++){final t=Tile(DateTime.now().microsecondsSinceEpoch.toString(),kind,x,y,2,2);final next=b.put(t);if(next!=null){commit(wide,next);return;}}}ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('위젯을 추가할 공간이 없습니다.')));}
-  String two(int n)=>n.toString().padLeft(2,'0');
+  void add(bool wide,String kind){final b=boards[wide]!;for(var y=0;y<b.rows;y++){for(var x=0;x<b.cols;x++){final t=Tile(DateTime.now().microsecondsSinceEpoch.toString(),kind,x,y,b.desk?8:2,b.desk?5:2);final next=b.put(t);if(next!=null){commit(wide,next);return;}}}ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('위젯을 추가할 공간이 없습니다.')));}
+  void finishEditing() {
+    setState(() {
+      editing = false;
+      selected = null;
+      preview = null;
+      for (final history in [...undo.values, ...redo.values]) {
+        history.clear();
+      }
+    });
+  }
+
+  String styleKey(Tile t)=>'content_style_${t.id}';
+  DeskStyle? readStyle(Tile t,bool desk) {
+    if(!deskDesigns.containsKey(t.kind))return null;
+    final raw=widget.prefs.getString(styleKey(t));
+    return desk || raw!=null || PanelAppearance(store,active).saved.isNotEmpty ? PanelAppearance(store,active).face(t.id,t.kind) : null;
+  }
+  String? get panelPhoto=>widget.prefs.getString('board_photo_$active')??
+      (widget.prefs.containsKey('board_set_$active')||widget.prefs.containsKey('board_wall_$active')?null:widget.photo);
+  Color backdrop(BuildContext context,bool desk)=>widget.blackout?Colors.black:panelPhoto!=null?const Color(0xff505050):
+      (wallpapers[panelWall(store,active,desk)]?.$2??Theme.of(context).scaffoldBackgroundColor);
+  Future<void> customize(Tile tile,bool desk)async {
+    final wall=backdrop(context,desk);
+    final result=await showModalBottomSheet<DeskStyle>(context:context,isScrollControlled:true,useSafeArea:true,
+      builder:(ctx)=>ConstrainedBox(constraints:BoxConstraints(maxHeight:MediaQuery.sizeOf(ctx).height*.92),
+        child:DeskStyleSheet(kind:tile.kind,wall:wall,initial:PanelAppearance(store,active).face(tile.id,tile.kind),
+          previewPanel:(style)=>Navigator.push(ctx,MaterialPageRoute(builder:(_)=>Scaffold(appBar:AppBar(title:Text(store.name(active))),body:SafeArea(child:PanelDisplay(store:store,id:active,cardId:tile.id,cardStyle:style))))),
+          preview:(style)=>DashboardContent(tile:tile,prefs:widget.prefs,now:DateTime.now(),editing:true,deskStyle:style,deskInk:style.inkOn(wall)))));
+    if(result==null||!mounted)return;
+    originalStyles.putIfAbsent(styleKey(tile),()=>widget.prefs.getString(styleKey(tile)));
+    final ok=await widget.prefs.setString(styleKey(tile),result.encode());
+    if(!mounted)return;
+    setState((){});
+    if(!ok)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('카드 디자인을 저장하지 못했어요.')));
+  }
+  Widget frame(Tile t,Board board,bool wide,double cw,double ch){
+    final style=readStyle(t,board.desk);
+    final face=DashboardContent(key:ValueKey(t.id),tile:t,prefs:widget.prefs,now:now,editing:editing,
+      deskStyle:style,deskInk:style?.inkOn(backdrop(context,board.desk)));
+    return Positioned(key:ValueKey(t.id),left:t.x*cw,top:t.y*ch,width:t.w*cw,height:t.h*ch,
+      child:TileFrame(editing:editing,selected:selected==t.id,surface:style?.surface??widget.surface,
+        radius:style!=null?16:widget.radius,content:style==null?face:Theme(data:ThemeData(brightness:style.inkOn(backdrop(context,board.desk)).computeLuminance()>.5?Brightness.dark:Brightness.light),child:face),
+        select:()=>beginEdit(t.id),
+        preview:(delta,edge)=>setState(()=>preview=delta==null?null:dragTile(t,delta,cw,ch,edge)),
+        commit:(delta,edge)=>commit(wide,boards[wide]!.put(dragTile(t,delta,cw,ch,edge)))));
+  }
+
   @override
-  Widget build(BuildContext context)=>Scaffold(body:Stack(fit:StackFit.expand,children:[if(widget.photo!=null) Image.file(File(widget.photo!),fit:BoxFit.cover,errorBuilder:(_,__,___)=>const SizedBox.shrink()),if(widget.photo!=null) const ColoredBox(color:Color(0x55000000)),SafeArea(child:LayoutBuilder(builder:(context,outer){
+  Widget build(BuildContext context) => PopScope<void>(
+    canPop: !editing && !standby,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && standby){resetIdle();setState(()=>standby=false);}else if (!didPop && editing) finishEditing();
+    },
+    child: Scaffold(body:Listener(onPointerDown:(_)=>resetIdle(),onPointerMove:(_)=>resetIdle(),child:Stack(fit:StackFit.expand,children:[if(panelPhoto!=null&&!widget.blackout) Image.file(File(panelPhoto!),fit:BoxFit.cover,errorBuilder:(_,__,___)=>const SizedBox.shrink()),if(panelPhoto!=null&&!widget.blackout) const ColoredBox(color:Color(0x55000000)),SafeArea(child:LayoutBuilder(builder:(context,outer){
     final wide=outer.maxWidth>outer.maxHeight;
     final b=boards[wide]!;
-    return Column(children:[if(editing) SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-      TextButton(onPressed:()=>setState((){editing=false;selected=null;preview=null;undo[false]!.clear();undo[true]!.clear();redo[false]!.clear();redo[true]!.clear();}),child:const Text('완료')),
+    final wall=panelWall(store,active,b.desk);
+    final current=b.tiles.where((t)=>t.id==selected).firstOrNull;
+    return Stack(fit:StackFit.expand,children:[
+      if(wall!=null&&panelPhoto==null&&!widget.blackout)Image.asset('assets/desk/$wall.jpg',fit:BoxFit.cover),
+      Column(children:[if(editing) SingleChildScrollView(scrollDirection:Axis.horizontal,child:Material(color:Theme.of(context).colorScheme.surface,child:Row(children:[
+      TextButton(onPressed:finishEditing,child:const Text('완료')),
+      IconButton(onPressed:cancelEdit,tooltip:'편집 취소',icon:const Icon(Icons.close)),
+      if(current!=null&&deskDesigns.containsKey(current.kind))IconButton(tooltip:'카드 꾸미기',onPressed:()=>customize(current,b.desk),icon:const Icon(Icons.palette_outlined)),
+      if(current!=null)IconButton(tooltip:'위젯 삭제',onPressed:()=>commit(wide,b.remove(current.id)),icon:const Icon(Icons.delete_outline)),
       IconButton(tooltip:'실행 취소',onPressed:undo[wide]!.isEmpty?null:()=>history(wide,true),icon:const Icon(Icons.undo)),
       IconButton(tooltip:'다시 실행',onPressed:redo[wide]!.isEmpty?null:()=>history(wide,false),icon:const Icon(Icons.redo)),
       IconButton(tooltip:'위젯 추가',onPressed:() async {final kind=await showModalBottomSheet<String>(context:context,isScrollControlled:true,builder:(_)=>const WidgetPicker());if(kind!=null&&mounted)add(wide,kind);},icon:const Icon(Icons.add)),
-      PopupMenuButton<String>(tooltip:'대시보드',onSelected:(id)async{if(id=='rename'){await renameBoard();}else if(id=='delete'){await deleteBoard();}else if(id=='+'){await store.create();await switchBoard(store.active);}else{await switchBoard(id);}},itemBuilder:(_)=>[for(final id in store.ids) PopupMenuItem(value:id,child:Text('${store.name(id)}${id==active?" ✓":""}')),const PopupMenuItem(value:'+',child:Text('새 대시보드')),const PopupMenuItem(value:'rename',child:Text('이름 변경')),if(store.ids.length>1)const PopupMenuItem(value:'delete',child:Text('삭제'))],icon:const Icon(Icons.dashboard_customize)),
+      PopupMenuButton<String>(tooltip:'대시보드',onSelected:(id)async{if(id=='rename'){await renameBoard();}else if(id=='delete'){await deleteBoard();}else if(id=='+'){await newPanel();}else if(id=='copy'){await store.create(copy:active);await switchBoard(store.active);}else if(id=='prev'||id=='next'){await store.move(active,id=='prev'?-1:1);if(mounted)setState((){});}else if(id=='wall'){await wallPicker();}else{await switchBoard(id);}},itemBuilder:(_)=>[for(final id in store.ids) PopupMenuItem(value:id,child:Text('${store.name(id)}${id==active?" ✓":""}')),const PopupMenuItem(value:'+',child:Text('새 대시보드')),const PopupMenuItem(value:'copy',child:Text('패널 복제')),const PopupMenuItem(value:'wall',child:Text('패널 배경')),if(store.ids.first!=active)const PopupMenuItem(value:'prev',child:Text('앞으로 이동')),if(store.ids.last!=active)const PopupMenuItem(value:'next',child:Text('뒤로 이동')),const PopupMenuItem(value:'rename',child:Text('이름 변경')),if(store.ids.length>1)const PopupMenuItem(value:'delete',child:Text('삭제'))],icon:const Icon(Icons.dashboard_customize)),
+      IconButton(tooltip:'패널 디자인 세트',onPressed:previewSet,icon:const Icon(Icons.style_outlined)),
       IconButton(tooltip:'설정',onPressed:widget.onSettings,icon:const Icon(Icons.settings)),
-      IconButton(tooltip:'추천 템플릿',icon:const Icon(Icons.space_dashboard_outlined),onPressed:()async{
-        final choice=await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
-          const ListTile(title:Text('현재 방향의 배치를 변경합니다. 실행 취소 가능')),
-          for(final entry in const {'desk':'탁상 디스플레이','work':'업무 일정','photo':'사진 중심'}.entries)
-            ListTile(title:Text(entry.value),onTap:()=>Navigator.pop(ctx,entry.key)),
-        ])));
-        if(choice==null||!mounted)return;
-        final p=Board.preset(wide,choice);
-        commit(wide,Board(p.cols,p.rows,p.tiles.map((t)=>Tile('${active}_${wide}_${DateTime.now().microsecondsSinceEpoch}_${t.id}',t.kind,t.x,t.y,t.w,t.h)).toList()));
-      }),
-      IconButton(tooltip:'배치 초기화',onPressed:()=>commit(wide,Board(boards[wide]!.cols,boards[wide]!.rows,Board.defaults(wide).tiles.map((t)=>active=='default'?t:Tile('${active}_${t.id}',t.kind,t.x,t.y,t.w,t.h)).toList())),icon:const Icon(Icons.restart_alt)),
-    ])),Expanded(child:Padding(padding:EdgeInsets.fromLTRB(8+(widget.burnin&&!editing?now.minute%3*2.0:0),8,8,8+(widget.burnin&&!editing?now.minute%3*2.0:0)),child:LayoutBuilder(builder:(context,c){
+      IconButton(tooltip:'추천 템플릿', icon:const Icon(Icons.space_dashboard_outlined), onPressed:() => chooseTemplate()),
+      IconButton(tooltip:'배치 초기화',onPressed:(){
+        final template=widget.prefs.getString('board_template_$active');
+        final base=template=='empty'?Board(b.cols,b.rows,[],desk:b.desk):b.desk?Board.preset(wide,template??'desk'):Board.defaults(wide);
+        final tiles=base.tiles.map((t){
+          final existing=b.tiles.where((v)=>v.kind==t.kind).firstOrNull;
+          final id=b.desk?(existing?.id??'${active}_${t.id}'):(active=='default'?t.id:'${active}_${t.id}');
+          return Tile(id,t.kind,t.x,t.y,t.w,t.h);
+        }).toList();
+        commit(wide,Board(base.cols,base.rows,tiles,desk:base.desk));
+      },icon:const Icon(Icons.restart_alt)),
+    ]))),Expanded(child:Padding(padding:EdgeInsets.fromLTRB(8+(widget.burnin&&!editing?now.minute%3*2.0:0),8,8,8+(widget.burnin&&!editing?now.minute%3*2.0:0)),child:LayoutBuilder(builder:(context,c){
       final cw=c.maxWidth/b.cols,ch=c.maxHeight/b.rows;
-      return GestureDetector(behavior:HitTestBehavior.opaque,onLongPress:()=>setState(()=>editing=true),child:Stack(fit:StackFit.expand,children:[
-        if(editing) for(var y=0;y<b.rows;y++)for(var x=0;x<b.cols;x++) Positioned(left:x*cw,top:y*ch,width:cw,height:ch,child:IgnorePointer(child:Container(margin:const EdgeInsets.all(2),decoration:BoxDecoration(border:Border.all(color:Theme.of(context).dividerColor.withAlpha(60)))))),
-        for(final t in b.tiles) Positioned(key:ValueKey(t.id),left:t.x*cw,top:t.y*ch,width:t.w*cw,height:t.h*ch,child:TileView(tile:t,editing:editing,selected:selected==t.id,surface:widget.surface,radius:widget.radius,content:DashboardContent(key:ValueKey(t.id),tile:t,prefs:widget.prefs,now:now,editing:editing),onSelect:()=>setState(()=>selected=t.id),onPreview:(d,resize)=>setState(()=>preview=d==null?null:resize?t.change(w:t.w+(d.dx/cw).round(),h:t.h+(d.dy/ch).round()):t.change(x:t.x+(d.dx/cw).round(),y:t.y+(d.dy/ch).round())),onMove:(d)=>commit(wide,boards[wide]!.put(t.change(x:t.x+(d.dx/cw).round(),y:t.y+(d.dy/ch).round()))),onResize:(d)=>commit(wide,boards[wide]!.put(t.change(w:t.w+(d.dx/cw).round(),h:t.h+(d.dy/ch).round()))),onDelete:()=>commit(wide,boards[wide]!.remove(t.id)))),
+      return GestureDetector(behavior:HitTestBehavior.opaque,
+        onHorizontalDragStart:editing?null:(_)=>travel=0,
+        onHorizontalDragUpdate:editing?null:(d)=>travel+=d.delta.dx,
+        onHorizontalDragEnd:editing?null:(d){final v=d.primaryVelocity??0;if(travel.abs()>44 || v.abs()>320)swipe((travel.abs()>44?travel:v)<0?1:-1);},
+        onLongPress:()=>beginEdit(),child:Stack(fit:StackFit.expand,children:[
+        if(editing) for(var y=0;y<b.rows;y+=b.desk?4:1)for(var x=0;x<b.cols;x+=b.desk?4:1) Positioned(left:x*cw,top:y*ch,width:cw*(b.desk?4:1),height:ch*(b.desk?4:1),child:IgnorePointer(child:Container(margin:const EdgeInsets.all(2),decoration:BoxDecoration(border:Border.all(color:Theme.of(context).dividerColor.withAlpha(60)))))),
+        for(final t in b.tiles) frame(t,b,wide,cw,ch),
         if(editing&&preview!=null&&preview!.w>0&&preview!.h>0) Positioned(left:preview!.x*cw,top:preview!.y*ch,width:preview!.w*cw,height:preview!.h*ch,child:IgnorePointer(child:Container(decoration:BoxDecoration(color:(b.fits(preview!)?Colors.green:Colors.red).withAlpha(45),border:Border.all(color:b.fits(preview!)?Colors.green:Colors.red,width:2)))))
       ]));
-    }))) ]);
-  }))]));
+    }))) ]),
+      if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:7,height:7,margin:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Colors.white:Colors.grey,boxShadow:const [BoxShadow(blurRadius:2)]))])))),
+      if(standby)GestureDetector(behavior:HitTestBehavior.opaque,onTap:(){resetIdle();setState(()=>standby=false);},child:PanelDisplay(store:store,standby:true)),
+    ]);
+  }))]))));
 }
-class TileView extends StatefulWidget {
-  const TileView({super.key,required this.tile,required this.editing,required this.selected,required this.surface,required this.radius,required this.content,required this.onSelect,required this.onMove,required this.onResize,required this.onPreview,required this.onDelete});
-  final Tile tile;final bool editing,selected;final Color surface;final double radius;final Widget content;
-  final VoidCallback onSelect,onDelete;final ValueChanged<Offset> onMove,onResize;
-  final void Function(Offset?,bool) onPreview;
-  @override State<TileView> createState()=>_TileViewState();
-}
-class _TileViewState extends State<TileView>{
-  Offset delta=Offset.zero;
-  @override Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.all(4),child:GestureDetector(onTap:widget.editing?widget.onSelect:null,onPanStart:widget.editing?(_){widget.onSelect();setState(()=>delta=Offset.zero);}:null,onPanUpdate:widget.editing?(d){delta+=d.delta;widget.onPreview(delta,false);}:null,onPanEnd:widget.editing?(_){widget.onPreview(null,false);widget.onMove(delta);setState(()=>delta=Offset.zero);}:null,onPanCancel:(){widget.onPreview(null,false);setState(()=>delta=Offset.zero);},child:Transform.translate(offset:Offset.zero,child:Container(decoration:BoxDecoration(color:widget.surface,borderRadius:BorderRadius.circular(widget.radius),border:widget.editing&&widget.selected?Border.all(color:Theme.of(context).colorScheme.primary):null),child:Stack(children:[Positioned.fill(child:LayoutBuilder(builder:(context,constraints){final shortest=constraints.biggest.shortestSide;final inset=(shortest*0.08).clamp(4.0,16.0).toDouble();return Padding(padding:EdgeInsets.all(inset),child:widget.content);})),if(widget.editing&&widget.selected)...[Positioned(top:0,right:0,child:IconButton(tooltip:'위젯 삭제',onPressed:widget.onDelete,icon:const Icon(Icons.close,size:18))),Positioned(bottom:0,right:0,child:ResizeHandle(onResize:widget.onResize,onPreview:(d)=>widget.onPreview(d,true)))]])))));
-}
-class ResizeHandle extends StatefulWidget{
-  const ResizeHandle({super.key,required this.onResize,required this.onPreview});final ValueChanged<Offset> onResize;final ValueChanged<Offset?> onPreview;
-  @override State<ResizeHandle> createState()=>_ResizeHandleState();
-}
-class _ResizeHandleState extends State<ResizeHandle>{Offset delta=Offset.zero;@override Widget build(BuildContext context)=>GestureDetector(behavior:HitTestBehavior.opaque,onPanStart:(_)=>delta=Offset.zero,onPanUpdate:(d){delta+=d.delta;widget.onPreview(delta);},onPanEnd:(_){widget.onPreview(null);widget.onResize(delta);},onPanCancel:()=>widget.onPreview(null),child:const SizedBox(width:48,height:48,child:Icon(Icons.open_in_full,size:18)));}
-
 class WidgetPicker extends StatelessWidget {
   const WidgetPicker({super.key});
   static const icons = <String, IconData>{
-    'clock': Icons.schedule, 'date': Icons.today, 'weather': Icons.wb_sunny_outlined,
+    'timer': Icons.timer_outlined, 'clock': Icons.schedule, 'date': Icons.today, 'weather': Icons.wb_sunny_outlined,
     'calendar': Icons.calendar_month, 'agenda': Icons.event_note, 'tasks': Icons.checklist,
     'memo': Icons.notes, 'battery': Icons.battery_full, 'dday': Icons.flag_outlined,
     'photo': Icons.image_outlined,
   };
   static const samples = <String, String>{
-    'clock':'09:41', 'date':'11월 26일', 'weather':'18° · 맑음',
+    'timer':'25:00','clock':'09:41', 'date':'11월 26일', 'weather':'18° · 맑음',
     'calendar':'월 화 수 목 금', 'agenda':'09:00 일정', 'tasks':'할 일 2/4',
     'memo':'오늘의 메모', 'battery':'85%', 'dday':'D-7', 'photo':'사진',
   };
@@ -216,33 +471,70 @@ class SettingsSection extends StatelessWidget {
 }
 
 class PremiumSkinDemo extends StatelessWidget {
-  const PremiumSkinDemo({super.key,required this.style});
+  const PremiumSkinDemo({super.key, required this.style});
+
   final SkinStyle style;
+
   @override
   Widget build(BuildContext context) {
-    return Theme(data:style.theme(),child:Scaffold(backgroundColor:style.background,
-      appBar:AppBar(title:Text(style.label),backgroundColor:style.background),
-      body:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
-        const Text('미리보기 · 샘플 데이터'),
-        const SizedBox(height:12),
-        Expanded(flex:3,child:_tile('MONDAY','09:41',48)),
-        const SizedBox(height:8),
-        Expanded(flex:2,child:Row(children:[
-          Expanded(child:_tile('날씨','18°',32)),
-          const SizedBox(width:8),
-          Expanded(child:_tile('일정','D-7',32)),
-        ])),
-        const SizedBox(height:8),
-        Expanded(flex:2,child:_tile('오늘의 일정','09:00  미팅',22)),
-      ])))));
+    final theme = style.theme();
+    return Theme(
+      data: theme,
+      child: Scaffold(
+        appBar: AppBar(title: Text(style.label), backgroundColor: style.background),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('미리보기 · 샘플 데이터', style: theme.textTheme.labelMedium),
+                const SizedBox(height: 8),
+                Expanded(child: LayoutBuilder(builder: (_, bounds) {
+                  final clock = _tile('월요일', '09:41', 64);
+                  final details = Column(children: [
+                    Expanded(child: Row(children: [
+                      Expanded(child: _tile('날씨', '18°', 32)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _tile('디데이', 'D-7', 32)),
+                    ])),
+                    const SizedBox(height: 8),
+                    Expanded(child: _tile('오늘의 일정', '09:00  미팅', 24)),
+                  ]);
+                  if (bounds.maxWidth > bounds.maxHeight) {
+                    return Row(children: [
+                      Expanded(child: clock),
+                      const SizedBox(width: 8),
+                      Expanded(child: details),
+                    ]);
+                  }
+                  return Column(children: [
+                    Expanded(flex: 3, child: clock),
+                    const SizedBox(height: 8),
+                    Expanded(flex: 4, child: details),
+                  ]);
+                })),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
-  Widget _tile(String label,String value,double size)=>Container(
-    width:double.infinity,
-    decoration:BoxDecoration(color:style.surface.withValues(alpha:style.cardOpacity),borderRadius:BorderRadius.circular(style.radius)),
-    padding:const EdgeInsets.all(12),
-    child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-      Text(label,style:TextStyle(color:style.accent)),
-      Flexible(child:FittedBox(fit:BoxFit.scaleDown,child:Text(value,style:TextStyle(fontSize:size,color:style.brightness==Brightness.dark?Colors.white:Colors.black87)))),
-    ]),
+
+  Widget _tile(String label, String value, double size) => Container(
+    alignment: Alignment.center,
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: style.surface.withValues(alpha: style.cardOpacity),
+      borderRadius: BorderRadius.circular(style.radius),
+    ),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(label, style: TextStyle(color: style.brightness == Brightness.light ? Colors.black54 : style.accent)),
+        Text(value, style: TextStyle(fontSize: size)),
+      ]),
+    ),
   );
 }

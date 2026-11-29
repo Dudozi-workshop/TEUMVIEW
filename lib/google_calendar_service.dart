@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
@@ -25,6 +26,8 @@ class CalendarEvent {
     return CalendarEvent(id: '${json['id'] ?? ''}', calendarId: calendarId,
       title: '${json['summary'] ?? '제목 없음'}', start: start, end: end, allDay: allDay);
   }
+  DateTime get displayStart => allDay ? start : start.toLocal();
+
   Map<String, dynamic> toJson() => {'id':id,'calendarId':calendarId,'title':title,
     'start':start.toIso8601String(),'end':end.toIso8601String(),'allDay':allDay};
   static CalendarEvent? fromCache(dynamic item) {
@@ -57,9 +60,40 @@ class CalendarService {
   GoogleSignInAccount? account;
   Future<void>? _initialization;
 
-  Future<void> initialize() => _initialization ??= _initialize();
+  static const channel=MethodChannel('com.dudozi.teumview/calendar');
+  static const sourceKey='google_calendar_source';
+  static const deviceSelection='google_calendar_device_ids';
+  static const webClient=String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
+  bool device(SharedPreferences prefs)=>prefs.getString(sourceKey)=='device';
+  List<CalendarEvent> _deviceEvents=[];
+  int _generation=0;
+  Future<void> initialize() => _initialization ??= _initialize().catchError((Object e){
+    _initialization=null;
+    throw e;
+  });
+  Future<List<CalendarChoice>> deviceList()async{
+    final rows=await channel.invokeListMethod<dynamic>('list')??[];
+    return [for(final row in rows) CalendarChoice(row['id'] as String,row['label'] as String,false)];
+  }
+  Future<List<CalendarChoice>> connectDevice(SharedPreferences prefs)async{
+    if(await channel.invokeMethod<bool>('request')!=true)throw PlatformException(code:'permission');
+    final calendars=await deviceList();
+    await prefs.setString(sourceKey,'device');
+    _generation++;
+    _deviceEvents=[];
+    changes.value++;
+    return calendars;
+  }
+  void hideDeviceEvents(){
+    _generation++;
+    if(_deviceEvents.isNotEmpty){_deviceEvents=[];changes.value++;}
+  }
+  Future<void> refreshDeviceQuietly(SharedPreferences prefs)async{
+    if(!device(prefs))return;
+    try{await refresh(prefs);}catch(_){/* Foreground resumes never open a permission prompt. */}
+  }
   Future<void> _initialize() async {
-    await signIn.initialize();
+    await signIn.initialize(serverClientId:webClient.isEmpty?null:webClient);
     account = await signIn.attemptLightweightAuthentication();
     changes.value++;
   }
@@ -73,16 +107,23 @@ class CalendarService {
     changes.value++;
   }
   Future<void> disconnect(SharedPreferences prefs) async {
-    await initialize();
-    await signIn.signOut();
+    if(device(prefs)){
+      hideDeviceEvents();
+      await prefs.remove(deviceSelection);
+      await prefs.remove(sourceKey);
+      changes.value++;
+      return;
+    }
+    if(account!=null){await initialize();await signIn.signOut();}
     account = null;
     await prefs.remove(selectedKey);
     await prefs.remove(cacheKey);
     await prefs.remove(cacheTimeKey);
     changes.value++;
   }
-  List<String> selected(SharedPreferences prefs) => prefs.getStringList(selectedKey) ?? [];
+  List<String> selected(SharedPreferences prefs) => prefs.getStringList(device(prefs)?deviceSelection:selectedKey) ?? [];
   List<CalendarEvent> cached(SharedPreferences prefs) {
+    if(device(prefs))return _deviceEvents;
     try {
       final raw = jsonDecode(prefs.getString(cacheKey) ?? '[]') as List;
       return raw.map(CalendarEvent.fromCache).whereType<CalendarEvent>().toList()
@@ -90,7 +131,7 @@ class CalendarService {
     } catch (_) {return [];}
   }
   DateTime? lastUpdated(SharedPreferences prefs) =>
-      DateTime.tryParse(prefs.getString(cacheTimeKey) ?? '');
+      device(prefs)?null:DateTime.tryParse(prefs.getString(cacheTimeKey) ?? '');
   Future<Map<String,dynamic>> _request(Uri uri, String token) async {
     final result = await http.get(uri, headers: {'Authorization':'Bearer $token'}).timeout(const Duration(seconds:15));
     if (result.statusCode != 200) throw StateError('Google Calendar HTTP ${result.statusCode}');
@@ -123,12 +164,30 @@ class CalendarService {
     return output;
   }
   Future<void> saveSelected(SharedPreferences prefs,List<String> ids) async {
+    if(device(prefs)){
+      hideDeviceEvents();
+      await prefs.setStringList(deviceSelection,ids.toSet().toList());changes.value++;return;
+    }
     await prefs.setStringList(selectedKey,ids.toSet().toList());
     await prefs.remove(cacheKey);
     await prefs.remove(cacheTimeKey);
     changes.value++;
   }
   Future<List<CalendarEvent>> refresh(SharedPreferences prefs) async {
+    if(device(prefs)){
+      final generation=++_generation;
+      final now=DateTime.now(), ids=selected(prefs);
+      final from=DateTime(now.year,now.month,now.day);
+      try{
+        final rows=await channel.invokeListMethod<dynamic>('events',{'ids':ids,'from':from.millisecondsSinceEpoch,
+          'until':DateTime(now.year,now.month,now.day+30).millisecondsSinceEpoch})??[];
+        if(_generation!=generation || !device(prefs))return [];
+        _deviceEvents=[for(final r in rows) if(ids.contains(r['calendarId'])) CalendarEvent(id:r['id'],calendarId:r['calendarId'],title:r['title'],
+          start:DateTime.fromMillisecondsSinceEpoch(r['begin'],isUtc:r['allDay']==true),
+          end:DateTime.fromMillisecondsSinceEpoch(r['end'],isUtc:r['allDay']==true),allDay:r['allDay']==true)];
+        changes.value++;return _deviceEvents;
+      }catch(_){if(generation==_generation)hideDeviceEvents();rethrow;}
+    }
     final token=await _token();
     final ids=selected(prefs);
     if(ids.isEmpty) return [];
@@ -156,7 +215,7 @@ class CalendarService {
     }
     output.sort((a,b)=>a.start.compareTo(b.start));
     // Event summaries remain on this device only; excluded from export/backup.
-    if(account==null || selected(prefs).join('\n')!=ids.join('\n')) return [];
+    if(device(prefs) || account==null || selected(prefs).join('\n')!=ids.join('\n')) return [];
     await prefs.setString(cacheKey,jsonEncode(output.map((e)=>e.toJson()).toList()));
     await prefs.setString(cacheTimeKey,DateTime.now().toIso8601String());
     changes.value++;

@@ -1,0 +1,57 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:teumview/board_store.dart';
+import 'package:teumview/desk_cards.dart';
+import 'package:teumview/layout.dart';
+import 'package:teumview/main.dart';
+import 'package:teumview/tile_frame.dart';
+
+void main(){
+  test('both desk layouts preserve resize, move and calendar identity on reload',(){
+    for(final wide in [true,false]){
+      final board=Board.preset(wide,'desk');
+      final t=board.tiles.last;
+      final smaller=dragTile(t,const Offset(10,10),10,10,Alignment.topLeft);
+      expect(smaller.w,t.w-1);
+      expect(smaller.x,t.x+1);
+      final resized=board.put(smaller)!;
+      final moved=dragTile(smaller,const Offset(0,-10),10,10,null);
+      final loaded=Board.restore(resized.put(moved)!.encode(),wide);
+      expect(loaded.desk,isTrue);
+      expect(loaded.tiles.last.toJson(),moved.toJson());
+      expect(Board.restore(Board.defaults(wide).encode(),wide).desk,isFalse);
+    }
+  });
+  testWidgets('calendar design and transparent surface survive dashboard recreation', (tester)async{
+    SharedPreferences.setMockInitialValues({});
+    final prefs=await SharedPreferences.getInstance();
+    Widget app()=>MaterialApp(home:Dashboard(prefs:prefs,surface:Colors.grey,onSettings:(){},burnin:false,lowPower:true,radius:8,photo:null));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final tile=BoardStore(prefs).load('default',true).tiles.last;
+    final other=BoardStore(prefs).load('default',false);
+    expect(other.tiles.last.id,tile.id);
+    await tester.longPress(find.byKey(ValueKey(tile.id)).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('카드 꾸미기'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('주간'));
+    await tester.tap(find.text('주간'));
+    await tester.pumpAndSettle();
+    final slider=find.byType(Slider);
+    await tester.ensureVisible(slider);
+    tester.widget<Slider>(slider).onChanged!(0);
+    await tester.pump();
+    await tester.ensureVisible(find.text('적용'));
+    await tester.tap(find.text('적용'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    final calendar=tester.widgetList<DeskFace>(find.byType(DeskFace)).firstWhere((w)=>w.kind=='calendar');
+    expect(calendar.style.design,'week');
+    expect(calendar.style.opacity,0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

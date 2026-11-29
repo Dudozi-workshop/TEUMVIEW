@@ -5,18 +5,99 @@ import 'layout.dart';
 class BoardStore {
   BoardStore(this.prefs);
   final SharedPreferences prefs;
-  List<String> get ids => prefs.getStringList('dashboard_ids') ?? ['default'];
-  String get active => ids.contains(prefs.getString('active_dashboard')) ? prefs.getString('active_dashboard')! : ids.first;
+  List<String> get ids {
+    final stored=prefs.get('dashboard_ids');
+    if(stored is List){
+      final ids=stored.whereType<String>().where((id)=>id.isNotEmpty).toSet().toList();
+      if(ids.isNotEmpty)return ids;
+    }
+    final recovered=<String>{};
+    if(prefs.containsKey('board_true') || prefs.containsKey('board_false'))recovered.add('default');
+    final pattern=RegExp(r'^board_(.+)_(true|false)$');
+    for(final key in prefs.getKeys().toList()..sort()){
+      final match=pattern.firstMatch(key);
+      if(match!=null)recovered.add(match.group(1)!);
+    }
+    return recovered.isEmpty?['default']:recovered.toList();
+  }
+  String get active {
+    final stored=prefs.get('active_dashboard'), panels=ids;
+    return stored is String && panels.contains(stored)?stored:panels.first;
+  }
   String key(String id, bool wide) => id == 'default' ? 'board_$wide' : 'board_${id}_$wide';
   Board load(String id,bool wide) => Board.restore(prefs.getString(key(id,wide)),wide);
-  Future<void> create() async {
-    final id=DateTime.now().microsecondsSinceEpoch.toString();
-    for(final wide in [false,true]) {
-      final b=Board.defaults(wide);
-      await prefs.setString(key(id,wide),Board(b.cols,b.rows,b.tiles.map((t)=>Tile('${id}_${t.id}',t.kind,t.x,t.y,t.w,t.h)).toList()).encode());
+  static const templates = {'desk':'데스크','planner':'플래너','focus':'포커스','sleep':'수면'};
+  static const walls = {'desk':'sage','planner':'paper','focus':'forest','sleep':'moon'};
+  Future<void> initialize() async {
+    if (prefs.getBool('intro_seen') == true) return;
+    final pending = prefs.getBool('initializing_panels') == true;
+    final existing = prefs.getKeys().any((k) => k.startsWith('board_') || k.startsWith('content_') || k == 'dashboard_ids');
+    if (pending || !existing) {
+      await prefs.setBool('initializing_panels', true);
+      for (final entry in {'default':'desk','planner':'planner','focus':'focus'}.entries) {
+        await _writeTemplate(entry.key, entry.value);
+      }
+      await prefs.setStringList('dashboard_ids', ['default','planner','focus']);
     }
-    await prefs.setStringList('dashboard_ids',[...ids,id]);
+    await prefs.setBool('intro_seen', true);
+    await prefs.remove('initializing_panels');
+  }
+  Future<void> _writeTemplate(String id, String template) async {
+    for (final wide in [false,true]) {
+      final base = template == 'empty' ? Board(wide?40:20,wide?20:40,[],desk:true) : Board.preset(wide,template);
+      final tiles = [for (final t in base.tiles) Tile('${id}_${t.id}',t.kind,t.x,t.y,t.w,t.h)];
+      await prefs.setString(key(id,wide),Board(base.cols,base.rows,tiles,desk:base.desk).encode());
+    }
+    await prefs.setString('board_template_$id',template);
+    await prefs.setString('board_name_$id', templates[template] ?? '새 패널');
+    await prefs.setString('board_wall_$id',walls[template] ?? 'paper');
+    if (template=='focus') await prefs.setString('content_style_${id}_preset_tasks','{"design":"single"}');
+  }
+  Future<void> create({String template='desk', String? copy}) async {
+    final existingIds=ids;
+    final id=DateTime.now().microsecondsSinceEpoch.toString();
+    if(copy == null) {
+      await _writeTemplate(id,template);
+    } else {
+      final copied = <String>{};
+      for(final wide in [false,true]) {
+        final b=load(copy,wide);
+        final tiles=<Tile>[];
+        for(final t in b.tiles) {
+          final tid='${id}_${t.id}';
+          tiles.add(Tile(tid,t.kind,t.x,t.y,t.w,t.h));
+          if(copied.add(t.id)) {
+            for(final prefix in ['content_','content_style_']) {
+              final value=prefs.getString('$prefix${t.id}');
+              if(value!=null && (prefix=='content_style_' || t.kind!='timer')) await prefs.setString('$prefix$tid',value);
+            }
+          }
+        }
+        await prefs.setString(key(id,wide),Board(b.cols,b.rows,tiles,desk:b.desk).encode());
+      }
+      for(final prefix in ['board_wall_','board_template_','board_photo_']) {
+        final value=prefs.getString('$prefix$copy');
+        if(value!=null) await prefs.setString('$prefix$id',value);
+      }
+      final appearance=prefs.getString('board_set_$copy');
+      if(appearance!=null){
+        final data=jsonDecode(appearance) as Map;
+        final inputs=data['inputs'];
+        if(inputs is Map) data['inputs']={for(final e in inputs.entries) '${id}_${e.key}':e.value};
+        await prefs.setString('board_set_$id',jsonEncode(data));
+      }
+      await prefs.setString('board_name_$id','${name(copy)} 복사본');
+    }
+    await prefs.setStringList('dashboard_ids',[...existingIds,id]);
     await select(id);
+  }
+  Future<void> move(String id,int offset) async {
+    final order=ids.toList();
+    final from=order.indexOf(id),to=from+offset;
+    if(from<0 || to<0 || to>=order.length)return;
+    order.removeAt(from);
+    order.insert(to,id);
+    await prefs.setStringList('dashboard_ids',order);
   }
   Future<void> select(String id) async {if(ids.contains(id)) await prefs.setString('active_dashboard',id);}
   String name(String id) => prefs.getString('board_name_$id') ?? 'Dashboard ${ids.indexOf(id)+1}';
@@ -31,10 +112,27 @@ class BoardStore {
     if(active==id) await select(remaining.first);
     if(!await prefs.setStringList('dashboard_ids',remaining)) throw StateError('Save failed');
     for(final wide in [false,true]) {await prefs.remove(key(id,wide));}
-    await prefs.remove('board_name_$id');
+    for(final prefix in ['board_name_','board_template_','board_wall_','board_set_','board_photo_']) {await prefs.remove('$prefix$id');}
+    for(final key in ['standby_day','standby_night']) {
+      if(prefs.getString(key)==id || (id=='default' && key=='standby_day' && !prefs.containsKey(key))) await prefs.setString(key,'');
+    }
   }
-  bool allowed(String k)=>k.startsWith('board_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','night','awake','brightness','low_power','burnin','custom_skin'].contains(k);
-  String export() => jsonEncode({'version':1,'settings':{for(final k in prefs.getKeys().where(allowed)) k:prefs.get(k)}});
+  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private'].contains(k)||k.startsWith('board_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','night','awake','brightness','low_power','burnin','custom_skin'].contains(k);
+  String export({bool includePersonal=false}) {
+    final settings=<String,dynamic>{};
+    final visibleTiles={for(final id in ids) for(final wide in [false,true]) for(final t in load(id,wide).tiles) t.id};
+    for(final k in prefs.getKeys().where(allowed)) {
+      if(k.startsWith('board_photo_') && !includePersonal)continue;
+      if(k.startsWith('content_') && !k.startsWith('content_style_') &&
+          (!includePersonal || !visibleTiles.contains(k.substring('content_'.length)))) continue;
+      if(k=='custom_skin' && !includePersonal) {
+        final skin=jsonDecode(prefs.getString(k)!) as Map;
+        skin.remove('photo');
+        settings[k]=jsonEncode(skin);
+      } else {settings[k]=prefs.get(k);}
+    }
+    return jsonEncode({'version':1,'settings':settings});
+  }
   Future<void> restore(String raw) async {
     final root=jsonDecode(raw);
     if(root is! Map || root['version']!=1 || root['settings'] is! Map) throw const FormatException('Invalid backup');
@@ -43,12 +141,13 @@ class BoardStore {
       if(!allowed(e.key)) throw const FormatException('Unknown setting');
       final v=e.value;
       if(e.key=='dashboard_ids'){if(v is! List || v.isEmpty || v.any((x)=>x is! String || x.isEmpty) || v.toSet().length!=v.length) throw const FormatException('Invalid dashboards');}
+      else if(e.key=='standby_idle' && !['0','1','5','15'].contains(v)){throw const FormatException('Invalid standby delay');}
       else if(e.key=='brightness'){if(v is! num || v<0.05 || v>1) throw const FormatException('Invalid brightness');}
-      else if(['night','awake','burnin','low_power'].contains(e.key)){if(v is! bool) throw const FormatException('Invalid flag');}
+      else if(['night','awake','burnin','low_power','standby_enabled','standby_private'].contains(e.key)){if(v is! bool) throw const FormatException('Invalid flag');}
       else if(v is! String) {throw const FormatException('Invalid value');}
     }
-    final previous=export();
-    try {await _apply(data);} catch (_) {await _apply(Map<String,dynamic>.from(jsonDecode(previous)['settings'] as Map));rethrow;}
+    final previous={for(final k in prefs.getKeys().where(allowed)) k:prefs.get(k)};
+    try {await _apply(data);} catch (_) {await _apply(Map<String,dynamic>.from(previous));rethrow;}
   }
   Future<void> _apply(Map<String,dynamic> data) async {
     for(final k in prefs.getKeys().where(allowed).toList()){if(!await prefs.remove(k))throw StateError('Remove failed');}

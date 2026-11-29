@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'google_calendar_service.dart';
 
 class AgendaPanel extends StatefulWidget {
-  const AgendaPanel({super.key,required this.prefs,required this.editing});
+  const AgendaPanel({super.key,required this.prefs,required this.editing,this.design="agenda",this.expanded=false});
   final SharedPreferences prefs;
   final bool editing;
+  final String design;
+  final bool expanded;
   @override State<AgendaPanel> createState()=>_AgendaPanelState();
 }
 class _AgendaPanelState extends State<AgendaPanel> {
@@ -25,25 +30,74 @@ class _AgendaPanelState extends State<AgendaPanel> {
   @override Widget build(BuildContext context) {
     final now=DateTime.now();
     final end=DateTime(now.year,now.month,now.day).add(const Duration(days:2));
-    final events=service.cached(widget.prefs).where((e)=>e.start.isBefore(end)&&e.end.isAfter(now)).take(6).toList();
-    final connected=service.account!=null;
+    final events=service.cached(widget.prefs).where((e)=>e.start.isBefore(end)&&e.end.isAfter(now)).take(widget.design=='agenda'?6:1).toList();
+    final connected=service.device(widget.prefs)||service.account!=null;
     final selected=service.selected(widget.prefs).isNotEmpty;
-    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Row(children:[Text('일정',style:Theme.of(context).textTheme.labelSmall),const Spacer(),
-        if(busy)const SizedBox(width:12,height:12,child:CircularProgressIndicator(strokeWidth:1.5)),
-        if(!widget.editing) IconButton(tooltip:'일정 갱신',visualDensity:VisualDensity.compact,onPressed:connected&&selected?update:null,icon:const Icon(Icons.refresh,size:18)),
-        if(!widget.editing)IconButton(tooltip:'캘린더 설정',visualDensity:VisualDensity.compact,onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>CalendarSettingsPage(prefs:widget.prefs))),icon:const Icon(Icons.tune,size:18)),
-      ]),
-      if(error!=null)Text(error!,style:Theme.of(context).textTheme.labelSmall),
-      Expanded(child:events.isEmpty?Center(child:Text(!connected?'Google Calendar 연결 필요':!selected?'표시할 캘린더를 선택하세요':'예정된 일정 없음',textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodySmall)):
-        ListView.builder(padding:EdgeInsets.zero,itemCount:events.length,itemBuilder:(ctx,index){final e=events[index];
-          final date='${e.start.month}/${e.start.day}';
-          final hour='${e.start.hour.toString().padLeft(2,'0')}:${e.start.minute.toString().padLeft(2,'0')}';
-          return Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            SizedBox(width:72,child:Text('$date ${e.allDay?'종일':hour}',style:Theme.of(context).textTheme.labelSmall)),
-            Expanded(child:Text(e.title,maxLines:2,overflow:TextOverflow.ellipsis))]));
-        })),
-    ]);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final emptyText = !connected ? '캘린더 연결' : !selected ? '캘린더 선택' : '예정된 일정 없음';
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    String timeLabel(CalendarEvent event) {
+      final start = event.displayStart;
+      final day = DateTime(start.year, start.month, start.day);
+      final date = day == today ? '오늘' : day == tomorrow ? '내일' : '${start.month}/${start.day}';
+      final time = event.allDay ? '종일' : '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
+      return '$date · $time';
+    }
+    void openSettings() {
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => CalendarSettingsPage(prefs: widget.prefs),
+      ));
+    }
+    Widget menu() => PopupMenuButton<String>(
+      tooltip: '일정 옵션',
+      padding: EdgeInsets.zero,
+      onSelected: (value) {
+        if (value == 'refresh') update();
+        if (value == 'settings') openSettings();
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(value: 'refresh', enabled: connected && selected && !busy, child: const Text('일정 갱신')),
+        const PopupMenuItem(value: 'settings', child: Text('캘린더 설정')),
+      ],
+    );
+    return LayoutBuilder(builder: (context, size) {
+      if (!widget.expanded && (size.maxHeight < 88 || size.maxWidth < 146)) {
+        final summary = Align(alignment: Alignment.centerLeft, child: Text(
+          events.isEmpty ? emptyText : '${timeLabel(events.first)}  ${events.first.title}',
+          maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium,
+        ));
+        if(widget.editing)return summary;
+        return Semantics(button:true,label:'일정 펼치기',child:InkWell(child:summary,onTap:(){
+          showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(ctx)=>SafeArea(
+            child:Padding(padding:const EdgeInsets.all(16),child:SizedBox(height:MediaQuery.sizeOf(ctx).height*.65,
+              child:AgendaPanel(prefs:widget.prefs,editing:false,design:widget.design,expanded:true)))));
+        }));
+      }
+      return ListView(padding: EdgeInsets.zero, children: [
+        Row(children: [
+          Expanded(child: Text('일정', style: theme.textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant))),
+          if (busy) const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+          if (!widget.editing) SizedBox.square(dimension:48,child:menu()),
+        ]),
+        if (error != null) Text(error!, style: theme.textTheme.bodySmall),
+        if (events.isEmpty)
+          Align(alignment: Alignment.centerLeft, child: !widget.editing && (!connected || !selected)
+              ? TextButton(onPressed: openSettings, child: Text(emptyText))
+              : Text(emptyText, style: theme.textTheme.bodyMedium))
+        else for (var i = 0; i < events.length; i++)
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.design=='countdown' && !events[i].allDay ? (events[i].start.isAfter(now)?'${events[i].start.difference(now).inMinutes}분 후':'진행 중') : timeLabel(events[i]), style: theme.textTheme.titleSmall?.copyWith(color: colors.primary,fontWeight:FontWeight.w600)),
+              const SizedBox(height:4),
+              Text(events[i].title, maxLines: widget.expanded?null:2, overflow: widget.expanded?null:TextOverflow.ellipsis,
+                style: i == 0 ? theme.textTheme.headlineSmall?.copyWith(fontSize:(size.maxWidth*.09).clamp(22.0,38.0).toDouble(),fontWeight:FontWeight.w600,height:1.18) : theme.textTheme.bodyLarge),
+            ],
+          )),
+      ]);
+    });
   }
 }
 
@@ -57,18 +111,27 @@ class _CalendarSettingsPageState extends State<CalendarSettingsPage> {
   List<CalendarChoice> calendars=[];
   bool busy=false;
   String? message;
-  @override void initState(){super.initState();service.changes.addListener(updateView);if(service.account!=null)loadCalendars();}
+  @override void initState(){super.initState();service.changes.addListener(updateView);if(service.device(widget.prefs)||service.account!=null)loadCalendars();}
   @override void dispose(){service.changes.removeListener(updateView);super.dispose();}
   void updateView(){if(mounted)setState((){});}
   Future<void> task(Future<void> Function() action) async {
     if(busy)return;
     setState((){busy=true;message=null;});
     try {await action();}
-    catch(e){if(mounted)setState(()=>message='작업 실패. Google 계정·동의 화면·네트워크 설정을 확인하세요.');}
+    on PlatformException catch(e){if(mounted)setState(()=>message=e.code=='permission'?'기기 일정을 읽으려면 캘린더 접근을 허용해 주세요.':'기기의 캘린더를 열지 못했어요.');}
+    on GoogleSignInException catch(e){if(mounted)setState(()=>message=switch(e.code){
+      GoogleSignInExceptionCode.canceled=>null,
+      GoogleSignInExceptionCode.clientConfigurationError=>'이 설치본에는 Google 계정 직접 연결 설정이 필요해요.',
+      _=>'Google 계정 연결을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.'});}
+    catch(e){if(mounted)setState(()=>message='일정을 불러오지 못했어요. 연결과 접근 권한을 확인해 주세요.');}
     finally {if(mounted)setState(()=>busy=false);}
   }
   Future<void> loadCalendars() async => task(()async {
-    final result=await service.listCalendars();
+    final result=service.device(widget.prefs)?await service.deviceList():await service.listCalendars();
+    if(mounted)setState(()=>calendars=result);
+  });
+  Future<void> connectDevice()async=>task(()async{
+    final result=await service.connectDevice(widget.prefs);
     if(mounted)setState(()=>calendars=result);
   });
   Future<void> connect() async => task(()async {
@@ -90,17 +153,22 @@ class _CalendarSettingsPageState extends State<CalendarSettingsPage> {
       const SizedBox(height:10),
       if(busy)const LinearProgressIndicator(),
       if(message!=null)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Text(message!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
-      if(account==null)FilledButton(onPressed:busy?null:connect,child:const Text('Google 계정 연결'))
+      if(account==null && !service.device(widget.prefs))...[
+        if(defaultTargetPlatform==TargetPlatform.android)FilledButton.icon(onPressed:busy?null:connectDevice,
+          icon:const Icon(Icons.calendar_today_outlined),label:const Text('휴대폰의 Google 캘린더 선택')),
+        if(defaultTargetPlatform!=TargetPlatform.android || CalendarService.webClient.isNotEmpty)
+          OutlinedButton(onPressed:busy?null:connect,child:const Text('Google 계정 직접 연결')),
+      ]
       else ...[
-        Text(account.email,style:Theme.of(context).textTheme.titleMedium),
+        Text(service.device(widget.prefs)?'휴대폰에 동기화된 Google 캘린더':account!.email,style:Theme.of(context).textTheme.titleMedium),
         const SizedBox(height:10),
         Row(children:[OutlinedButton(onPressed:busy?null:loadCalendars,child:const Text('캘린더 목록 갱신')),const SizedBox(width:8),TextButton(onPressed:busy?null:disconnect,child:const Text('연결 해제'))]),
-        if(calendars.isEmpty)const Padding(padding:EdgeInsets.all(8),child:Text('캘린더 목록을 불러와 주세요.')),
+        if(calendars.isEmpty)Padding(padding:const EdgeInsets.all(8),child:Text(service.device(widget.prefs)?'휴대폰에 동기화된 Google 캘린더가 있는지 확인해 주세요.':'캘린더 목록을 불러와 주세요.')),
         for(final cal in calendars)CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(cal.label),subtitle:cal.primary?const Text('기본 캘린더'):null,value:selected.contains(cal.id),onChanged:busy?null:(v)async{
           final next=selected.toSet();if(v==true){next.add(cal.id);}else{next.remove(cal.id);}
           await service.saveSelected(widget.prefs,next.toList());
           if(next.isNotEmpty){await task(()=>service.refresh(widget.prefs).then((_){ }));}
-          else {await widget.prefs.remove(CalendarService.cacheKey);service.changes.value++;}
+          else if(!service.device(widget.prefs)){await widget.prefs.remove(CalendarService.cacheKey);service.changes.value++;}
         }),
         const SizedBox(height:12),
         FilledButton.icon(onPressed:busy||selected.isEmpty?null:()=>task(()=>service.refresh(widget.prefs).then((_){ })),icon:const Icon(Icons.sync),label:const Text('일정 새로고침')),

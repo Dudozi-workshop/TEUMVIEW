@@ -1,0 +1,146 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'weather.dart';
+
+const deskDesigns = {
+  'clock': {'light':'얇은 숫자','segment':'세그먼트 + 날짜','twelve':'열두 눈금','four':'네 눈금','flip':'플립 듀오','orbit':'오비트'},
+  'weather': {'current':'현재 기온','range':'최저·최고'},
+  'battery': {'bar':'잔량 막대','ring':'원형 게이지'},
+  'agenda': {'next':'다음 일정','agenda':'일정 목록','countdown':'시작까지'},
+  'tasks': {'list':'체크리스트','single':'한 가지 할 일','progress':'진행률'},
+  'memo': {'note':'노트','line':'한 줄 메모'},
+  'timer': {'digits':'숫자','ring':'원형','track':'진행 막대'},
+  'calendar': {'month':'월간','week':'주간','day':'일간'},
+};
+const deskColors = [0xfffbfcf6,0xffc3d5bb,0xffbcdbe7,0xffefd0b1,0xff202e43];
+
+class DeskStyle {
+  const DeskStyle(this.design,this.rgb,this.opacity);
+  final String design;
+  final int rgb,opacity;
+  Color get surface => Color(rgb).withAlpha((255*opacity/100).round());
+  Color inkOn(Color background) =>
+      Color.alphaBlend(surface,background).computeLuminance()>.32
+          ? const Color(0xff21382f) : const Color(0xfff4f6e9);
+  String encode()=>jsonEncode({'design':design,'color':rgb,'opacity':opacity});
+  factory DeskStyle.read(String kind,String? raw){
+    final options=deskDesigns[kind]!;
+    final initial=DeskStyle(options.keys.first,deskColors.first,kind=='clock'?0:82);
+    if(raw==null)return initial;
+    try{
+      final data=jsonDecode(raw);
+      if(data is! Map)return initial;
+      final rgb=data['color'],opacity=data['opacity'];
+      return DeskStyle(options.containsKey(data['design'])?data['design'] as String:initial.design,
+          rgb is int && rgb>=0xff000000 && rgb<=0xffffffff?rgb:initial.rgb,
+          opacity is int && opacity>=0 && opacity<=100?opacity:initial.opacity);
+    }catch(_){return initial;}
+  }
+}
+
+const _days=['일','월','화','수','목','금','토'];
+String _two(int n)=>n.toString().padLeft(2,'0');
+class DeskFace extends StatelessWidget {
+  const DeskFace({super.key,required this.kind,required this.style,required this.now,
+    required this.ink,this.weather,this.weatherStatus='위치 설정',this.weatherDetail,
+    this.battery,this.charging=false,this.onWeatherTap});
+  final String kind,weatherStatus;
+  final String? weatherDetail;
+  final DeskStyle style;
+  final DateTime now;
+  final Color ink;
+  final WeatherReading? weather;
+  final int? battery;
+  final bool charging;
+  final VoidCallback? onWeatherTap;
+  Widget label(String value,double size,{FontWeight weight=FontWeight.w500,String? font}) =>
+      Text(value,maxLines:1,softWrap:false,style:TextStyle(fontSize:size,color:ink,fontFamily:font,fontWeight:weight,height:1.1));
+  Widget line(List<Widget> items)=>Row(mainAxisSize:MainAxisSize.min,children:items);
+  Widget column(List<Widget> items)=>Column(mainAxisSize:MainAxisSize.min,children:items);
+  Widget get clock {
+    final hh=_two(now.hour),mm=_two(now.minute),time='$hh:$mm';
+    switch(style.design){
+      case 'segment':return column([label(time,68,font:'DeskSegment'),const SizedBox(height:12),
+        label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일',17)]);
+      case 'four': case 'twelve': case 'orbit':
+        return Semantics(label:time,child:CustomPaint(size:const Size.square(172),painter:_Dial(now,style.design,ink)));
+      case 'flip':
+        Widget leaf(String digits)=>Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),
+          decoration:BoxDecoration(color:ink.withAlpha(21),borderRadius:BorderRadius.circular(10)),
+          child:Stack(alignment:Alignment.center,children:[label(digits,72,weight:FontWeight.w700),
+            Positioned(left:0,right:0,child:ColoredBox(color:ink.withAlpha(80),child:const SizedBox(height:1)))]));
+        return line([leaf(hh),const SizedBox(width:7),leaf(mm)]);
+      default:return label(time,90,font:'DeskLight',weight:FontWeight.w300);
+    }
+  }
+  Widget get calendar {
+    if(style.design=='day')return column([label('${now.month}월',22),label('${now.day}',72),label('${_days[now.weekday%7]}요일',18)]);
+    final month=style.design=='month';
+    final offset=DateTime(now.year,now.month,1).weekday%7;
+    final last=DateTime(now.year,now.month+1,0).day;
+    final rows=month?(offset+last+6)~/7:1;
+    final first=DateTime(now.year,now.month,now.day-now.weekday%7);
+    Widget cell(String text,{bool current=false})=>SizedBox(width:37,height:26,
+      child:Center(child:Container(alignment:Alignment.center,width:25,height:25,
+        decoration:current?BoxDecoration(shape:BoxShape.circle,color:ink):null,
+        child:Text(text,style:TextStyle(fontSize:15,height:1,color:current?(ink.computeLuminance()>.5?Colors.black:Colors.white):ink)))));
+    return column([label(month?'${now.year}년 ${now.month}월':'${first.month}월 ${first.day}일 주간',21),
+      const SizedBox(height:8),line([for(final w in _days)cell(w)]),
+      for(int r=0;r<rows;r++)line([for(int i=0;i<7;i++)Builder(builder:(_){
+        final day=month?r*7+i-offset+1:DateTime(first.year,first.month,first.day+i).day;
+        return cell(month&&(day<1||day>last)?'':'$day',current:month?day==now.day:i==now.weekday%7);
+      })])]);
+  }
+  Widget get weatherFace {
+    final v=weather;
+    if(v==null)return line([Icon(Icons.cloud_outlined,color:ink,size:32),const SizedBox(width:8),label(weatherStatus,21)]);
+    final code=v.code;
+    final icon=code==0?Icons.wb_sunny_outlined:code<=3?Icons.cloud_outlined:
+      code==45||code==48?Icons.blur_on:code>=95?Icons.thunderstorm_outlined:
+      (code>=71&&code<=77)||(code>=85&&code<=86)?Icons.ac_unit:Icons.grain;
+    String temp(double? v)=>v==null?'—':'${v.round()}°';
+    return column([line([Icon(icon,color:ink,size:48),const SizedBox(width:14),label(temp(v.temperature),62,font:'DeskLight')]),
+      if(style.design=='range')label('↓ ${temp(v.low)}     ↑ ${temp(v.high)}',20),
+      if(weatherDetail!=null)label(weatherDetail!,14)]);
+  }
+  Widget get batteryFace {
+    final v=battery,ratio=(v??0)/100;
+    Widget meter;
+    if(style.design=='ring'){
+      meter=SizedBox.square(dimension:66,child:CircularProgressIndicator(value:ratio,color:ink,
+        backgroundColor:ink.withAlpha(45),strokeWidth:7));
+    }else{
+      meter=Container(width:84,height:35,padding:const EdgeInsets.all(4),decoration:BoxDecoration(
+        border:Border.all(color:ink,width:2),borderRadius:BorderRadius.circular(7)),
+        child:Align(alignment:Alignment.centerLeft,child:FractionallySizedBox(widthFactor:ratio,child:ColoredBox(color:ink,child:const SizedBox.expand()))));
+    }
+    return line([meter,const SizedBox(width:12),label(v==null?'—':'$v%',54,font:'DeskLight'),if(charging)Icon(Icons.bolt,color:ink,size:24)]);
+  }
+  @override Widget build(BuildContext context){
+    final face=switch(kind){'clock'=>clock,'calendar'=>calendar,'weather'=>weatherFace,_=>batteryFace};
+    final fitted=FittedBox(fit:BoxFit.contain,child:face);
+    return kind=='weather'?Semantics(button:true,label:'날씨',child:GestureDetector(
+      behavior:HitTestBehavior.opaque,onTap:onWeatherTap,child:fitted)):fitted;
+  }
+}
+
+class _Dial extends CustomPainter {
+  const _Dial(this.time,this.design,this.ink);
+  final DateTime time;final String design;final Color ink;
+  @override void paint(Canvas canvas,Size size){
+    final center=size.center(Offset.zero),r=size.shortestSide*.44;
+    final pen=Paint()..color=ink..strokeCap=StrokeCap.round;
+    Offset at(double turns,double radius)=>center+Offset(math.sin(turns*2*math.pi),-math.cos(turns*2*math.pi))*radius;
+    final orbit=design=='orbit',n=design=='four'?4:12;
+    if(orbit){pen..style=PaintingStyle.stroke..color=ink.withAlpha(95);canvas.drawCircle(center,r,pen);canvas.drawCircle(center,r*.68,pen);}
+    pen..style=PaintingStyle.fill..color=ink..strokeWidth=orbit?1.3:3.2;
+    for(int i=0;i<n;i++){canvas.drawLine(at(i/n,r*.87),at(i/n,r*.98),pen);}
+    for(final (turn,length,width) in [((time.hour%12+time.minute/60)/12,orbit ? 0.68 : 0.51,orbit?2.5:6.0),(time.minute/60,orbit?1.0:.80,orbit?1.7:4.0)]){
+      final end=at(turn,r*length);pen.strokeWidth=width;canvas.drawLine(center,end,pen);
+      if(orbit)canvas.drawCircle(end,r*.058,pen);
+    }
+    canvas.drawCircle(center,3.5,pen);
+  }
+  @override bool shouldRepaint(_Dial old)=>old.time.hour!=time.hour||old.time.minute!=time.minute||old.design!=design||old.ink!=ink;
+}
