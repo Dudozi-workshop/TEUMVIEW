@@ -1,0 +1,69 @@
+package com.dudozi.teumview
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.service.dreams.DreamService
+import android.view.WindowManager
+import io.flutter.embedding.android.FlutterView
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
+
+class PanelDreamService : DreamService() {
+    private var engine: FlutterEngine? = null
+    private var view: FlutterView? = null
+
+    private var watchingPower = false
+    private val power = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_POWER_DISCONNECTED) finish()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        val prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
+        if (!prefs.getBoolean("flutter.standby_enabled", false)) {
+            finish()
+            return
+        }
+        registerReceiver(power, IntentFilter(Intent.ACTION_POWER_DISCONNECTED))
+        watchingPower = true
+        isFullscreen = true
+        isInteractive = false
+        isScreenBright = false
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val renderer = FlutterEngine(this)
+        engine = renderer
+        bindStandbyChannel(renderer, this)
+        renderer.navigationChannel.setInitialRoute("/standby")
+        val surface = FlutterView(this)
+        view = surface
+        setContentView(surface)
+        surface.attachToFlutterEngine(renderer)
+        renderer.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
+    }
+
+    override fun onDreamingStarted() {
+        super.onDreamingStarted()
+        engine?.lifecycleChannel?.appIsResumed()
+    }
+
+    override fun onDreamingStopped() {
+        engine?.lifecycleChannel?.appIsPaused()
+        super.onDreamingStopped()
+    }
+
+    override fun onDetachedFromWindow() {
+        if (watchingPower) {
+            unregisterReceiver(power)
+            watchingPower = false
+        }
+        view?.detachFromFlutterEngine()
+        view = null
+        engine?.destroy()
+        engine = null
+        super.onDetachedFromWindow()
+    }
+}

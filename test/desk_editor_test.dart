@@ -29,8 +29,6 @@ void main(){
     Widget app()=>MaterialApp(home:Dashboard(prefs:prefs,surface:Colors.grey,onSettings:(){},burnin:false,lowPower:true,radius:8,photo:null));
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('데스크'));
-    await tester.pumpAndSettle();
     final tile=BoardStore(prefs).load('default',true).tiles.last;
     final other=BoardStore(prefs).load('default',false);
     expect(other.tiles.last.id,tile.id);

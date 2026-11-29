@@ -3,9 +3,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'google_calendar_service.dart';
 
 class AgendaPanel extends StatefulWidget {
-  const AgendaPanel({super.key,required this.prefs,required this.editing});
+  const AgendaPanel({super.key,required this.prefs,required this.editing,this.design="agenda"});
   final SharedPreferences prefs;
   final bool editing;
+  final String design;
   @override State<AgendaPanel> createState()=>_AgendaPanelState();
 }
 class _AgendaPanelState extends State<AgendaPanel> {
@@ -25,7 +26,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
   @override Widget build(BuildContext context) {
     final now=DateTime.now();
     final end=DateTime(now.year,now.month,now.day).add(const Duration(days:2));
-    final events=service.cached(widget.prefs).where((e)=>e.start.isBefore(end)&&e.end.isAfter(now)).take(6).toList();
+    final events=service.cached(widget.prefs).where((e)=>e.start.isBefore(end)&&e.end.isAfter(now)).take(widget.design=='agenda'?6:1).toList();
     final connected=service.account!=null;
     final selected=service.selected(widget.prefs).isNotEmpty;
     final theme = Theme.of(context);
@@ -81,7 +82,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
           Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(timeLabel(events[i]), style: theme.textTheme.labelMedium?.copyWith(color: colors.primary)),
+              Text(widget.design=='countdown' && !events[i].allDay ? (events[i].start.isAfter(now)?'${events[i].start.difference(now).inMinutes}분 후':'진행 중') : timeLabel(events[i]), style: theme.textTheme.labelMedium?.copyWith(color: colors.primary)),
               Text(events[i].title, maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: i == 0 ? theme.textTheme.titleLarge : theme.textTheme.bodyMedium),
             ],

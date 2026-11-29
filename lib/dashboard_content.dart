@@ -7,12 +7,13 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'layout.dart';
+import 'focus_timer.dart';
 import 'reading_card.dart';
 import 'weather.dart';
 import 'desk_cards.dart';
 import 'calendar_widgets.dart';
 
-const widgetLabels = {'clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진'};
+const widgetLabels = {'timer':'집중 타이머','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진'};
 class DashboardContent extends StatefulWidget {
   const DashboardContent({super.key,required this.tile,required this.prefs,required this.now,required this.editing,this.deskStyle,this.deskInk});
   final DeskStyle? deskStyle; final Color? deskInk;
@@ -107,7 +108,7 @@ class _ContentState extends State<DashboardContent> {
   Widget action(String text,VoidCallback callback)=>Align(alignment:Alignment.centerLeft,child:TextButton(style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:4,vertical:4),minimumSize:const Size(48,48)),onPressed:widget.editing?null:callback,child:Text(text)));
   @override Widget build(BuildContext context){final now=widget.now;
     final style=widget.deskStyle;
-    if(style!=null){
+    if(style!=null && ['clock','calendar','battery','weather'].contains(widget.tile.kind)){
       return DeskFace(kind:widget.tile.kind,style:style,now:now,ink:widget.deskInk!,
         weather:weather,weatherStatus:weatherBusy?'기온 확인 중':weatherError?'다시 시도':'위치 설정',
         weatherDetail:weatherError&&weather!=null?'${two(weather!.fetchedAt.hour)}:${two(weather!.fetchedAt.minute)} 기준':null,
@@ -129,10 +130,14 @@ class _ContentState extends State<DashboardContent> {
       return ReadingCard(label: '날씨', icon: Icons.thermostat_outlined,
         value: reading == null ? state : '${reading.temperature.round()}°',
         detail: detail, onTap: widget.editing ? null : weatherOptions);
-    case 'agenda':return AgendaPanel(prefs:widget.prefs,editing:widget.editing);
+    case 'timer':return FocusFace(clock:FocusClock(saved),now:now,design:style?.design??'digits',save:widget.editing?null:save);
+    case 'agenda':return AgendaPanel(prefs:widget.prefs,editing:widget.editing,design:style?.design??'agenda');
     case 'calendar':final first=DateTime(now.year,now.month,1);final count=DateTime(now.year,now.month+1,0).day;return panel('${now.year}년 ${now.month}월',[for(var row=0;row<(count+first.weekday-1+6)~/7;row++) Row(children:[for(var col=0;col<7;col++) Expanded(child:Builder(builder:(_){final day=row*7+col-first.weekday+2;return Center(child:Text(day<1||day>count?'':'$day',style:TextStyle(fontSize:12,color:day==now.day?Theme.of(context).colorScheme.primary:null,fontWeight:day==now.day?FontWeight.bold:null)));}))])]);
-    case 'memo':return panel('메모',[Text(saved.isEmpty?'메모 없음':saved),action('수정',()async{final v=await prompt('메모',saved);if(v!=null)await save(v);})]);
-    case 'tasks':final items=tasks;return panel('할 일 ${items.where((e)=>e['done']==true).length}/${items.length}',[for(var i=0;i<items.length;i++) Row(children:[Checkbox(value:items[i]['done']==true,onChanged:widget.editing?null:(v){items[i]['done']=v;save(jsonEncode(items));}),Expanded(child:Text('${items[i]['text']}')),IconButton(onPressed:widget.editing?null:(){items.removeAt(i);save(jsonEncode(items));},icon:const Icon(Icons.close,size:16))]),action('추가',()async{final v=await prompt('할 일','');if(v!=null&&v.trim().isNotEmpty){items.add({'text':v.trim(),'done':false});await save(jsonEncode(items));}})]);
+    case 'memo':return panel('메모',[Text(saved.isEmpty?'메모 없음':saved,maxLines:style?.design=='line'?1:null,overflow:style?.design=='line'?TextOverflow.ellipsis:null),action('수정',()async{final v=await prompt('메모',saved);if(v!=null)await save(v);})]);
+    case 'tasks':final items=tasks;
+      final first=items.indexWhere((e)=>e['done']!=true);
+      final visible=style?.design=='single' ? [if(first>=0)first] : List<int>.generate(items.length,(i)=>i);
+      return panel('할 일 ${items.where((e)=>e['done']==true).length}/${items.length}',[if(style?.design=='progress')LinearProgressIndicator(value:items.isEmpty?0:items.where((e)=>e['done']==true).length/items.length),for(final i in visible) Row(children:[Checkbox(value:items[i]['done']==true,onChanged:widget.editing?null:(v){items[i]['done']=v;save(jsonEncode(items));}),Expanded(child:Text('${items[i]['text']}')),IconButton(onPressed:widget.editing?null:(){items.removeAt(i);save(jsonEncode(items));},icon:const Icon(Icons.close,size:16))]),action('추가',()async{final v=await prompt('할 일','');if(v!=null&&v.trim().isNotEmpty){items.add({'text':v.trim(),'done':false});await save(jsonEncode(items));}})]);
     case 'battery':
       final charging = batteryState == BatteryState.charging;
       return ReadingCard(label: charging ? '배터리 · 충전 중' : '배터리',

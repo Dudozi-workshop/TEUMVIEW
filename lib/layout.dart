@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-const widgetKinds = ['clock','date','weather','calendar','agenda','tasks','memo','battery','dday','photo'];
+const widgetKinds = ['clock','date','weather','calendar','agenda','tasks','memo','battery','dday','photo','timer'];
 
 class Tile {
   const Tile(this.id, this.kind, this.x, this.y, this.w, this.h);
@@ -25,6 +25,21 @@ class Board {
   }
   static Board defaults(bool wide)=>wide?Board(8,4,const [Tile('clock','clock',0,0,5,4),Tile('date','date',5,0,3,2)]):Board(4,8,const [Tile('clock','clock',0,0,4,4),Tile('date','date',0,4,4,2)]);
   static Board preset(bool wide, String kind) {
+    if (['planner','focus','sleep'].contains(kind)) {
+      final entries = switch (kind) {
+        'planner' => ['agenda','tasks','memo'],
+        'focus' => ['timer','tasks'],
+        _ => ['clock','battery'],
+      };
+      final tiles = <Tile>[];
+      for (final (i, face) in entries.indexed) {
+        final rect = wide
+            ? (i == 0 ? [1, 2, 22, 16] : [24, 2 + (i-1)*9, 15, entries.length == 2 ? 16 : 7])
+            : (i == 0 ? [1, 2, 18, 16] : [1, 20 + (i-1)*10, 18, entries.length == 2 ? 16 : 9]);
+        tiles.add(Tile('preset_$face', face, rect[0], rect[1], rect[2], rect[3]));
+      }
+      return Board(wide ? 40 : 20, wide ? 20 : 40, tiles, desk: true);
+    }
     final kinds = switch(kind) {
       'work' => ['clock','agenda','tasks','memo'],
       'desk' => ['clock','weather','battery','calendar'],

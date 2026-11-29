@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'desk_cards.dart';
 
 class DeskStyleSheet extends StatefulWidget {
-  const DeskStyleSheet({super.key,required this.kind,required this.initial,required this.preview,required this.wall});
+  const DeskStyleSheet({super.key,required this.kind,required this.initial,required this.preview,this.previewPanel,required this.wall});
   final String kind;
   final DeskStyle initial;
   final Widget Function(DeskStyle) preview;
   final Color wall;
+  final void Function(DeskStyle style)? previewPanel;
   @override State<DeskStyleSheet> createState()=>_DeskStyleSheetState();
 }
 class _DeskStyleSheetState extends State<DeskStyleSheet>{
@@ -20,6 +21,7 @@ class _DeskStyleSheetState extends State<DeskStyleSheet>{
       '디지털':['light','segment'],'아날로그':['twelve','four'],'그래픽':['flip','orbit']
     }:{widget.kind=='calendar'?'보기':'디자인':options.keys.toList()};
     final header=Row(children:[const Expanded(child:Text('카드 꾸미기',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),
+        if(widget.previewPanel!=null)IconButton(tooltip:'패널에서 미리보기',onPressed:()=>widget.previewPanel!(style),icon:const Icon(Icons.fullscreen)),
         IconButton(tooltip:'취소',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
         FilledButton(onPressed:()=>Navigator.pop(context,style),child:const Text('적용'))]);
     final preview=Container(height:108,decoration:BoxDecoration(color:widget.wall,borderRadius:BorderRadius.circular(14)),

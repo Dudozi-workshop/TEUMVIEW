@@ -7,6 +7,10 @@ const deskDesigns = {
   'clock': {'light':'얇은 숫자','segment':'세그먼트 + 날짜','twelve':'열두 눈금','four':'네 눈금','flip':'플립 듀오','orbit':'오비트'},
   'weather': {'current':'현재 기온','range':'최저·최고'},
   'battery': {'bar':'잔량 막대','ring':'원형 게이지'},
+  'agenda': {'next':'다음 일정','agenda':'일정 목록','countdown':'시작까지'},
+  'tasks': {'list':'체크리스트','single':'한 가지 할 일','progress':'진행률'},
+  'memo': {'note':'노트','line':'한 줄 메모'},
+  'timer': {'digits':'숫자','ring':'원형','track':'진행 막대'},
   'calendar': {'month':'월간','week':'주간','day':'일간'},
 };
 const deskColors = [0xfffbfcf6,0xffc3d5bb,0xffbcdbe7,0xffefd0b1,0xff202e43];

@@ -24,6 +24,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/desk/forest.jpg
+    - assets/desk/moon.jpg
+    - assets/desk/paper.jpg
     - assets/desk/sage.jpg
     - assets/desk/OpenSans-notices.txt
     - assets/desk/OpenSans-Apache.txt

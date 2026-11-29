@@ -16,30 +16,17 @@ void main() {
     return prefs;
   }
 
-  testWidgets('first-run preset opens the editor, supports undo and is offered once', (tester) async {
-    final prefs = await openBoard(tester, {});
-    await tester.tap(find.text('사진 중심'));
+  testWidgets('new installs open desk directly and wrap from first to last', (tester) async {
+    final prefs=await openBoard(tester,{});
+    final store=BoardStore(prefs);
+    expect(store.ids.map(store.name),['데스크','플래너','포커스']);
+    expect(find.text('완료'),findsNothing);
+    await tester.dragFrom(const Offset(250,250),const Offset(180,0));
     await tester.pumpAndSettle();
-    final store = BoardStore(prefs);
-    expect(store.load('default', true).tiles.first.kind, 'photo');
-    expect(find.text('완료'), findsOneWidget);
-    await tester.tap(find.byTooltip('실행 취소'));
+    expect(store.active,'focus');
+    await tester.dragFrom(const Offset(450,250),const Offset(-180,0));
     await tester.pumpAndSettle();
-    expect(store.load('default', true).tiles.length, 2);
-    expect(prefs.getBool('intro_seen'), isTrue);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets('skip keeps the clock and a long press selects it for editing', (tester) async {
-    final prefs = await openBoard(tester, {});
-    await tester.tap(find.text('기본 시계로 시작'));
-    await tester.pumpAndSettle();
-    expect(find.text('완료'), findsNothing);
-    expect(prefs.containsKey('board_true'), isFalse);
-    await tester.longPress(find.byKey(const ValueKey('clock')).first);
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('위젯 삭제'), findsOneWidget);
-    expect(find.text('완료'), findsOneWidget);
+    expect(store.active,'default');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
