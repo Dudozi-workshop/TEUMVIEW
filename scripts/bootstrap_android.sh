@@ -14,6 +14,8 @@ p=Path('android/app/src/main/AndroidManifest.xml')
 s=p.read_text()
 if 'android.permission.INTERNET' not in s:
     s=s.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+if 'android.permission.BLUETOOTH_CONNECT' not in s:
+    s = s.replace('<application', '<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />\n    <application', 1)
 if 'android.permission.READ_CALENDAR' not in s:
     s=s.replace('<application','<uses-permission android:name="android.permission.READ_CALENDAR" />\n    <application',1)
 s=s.replace('android:label="teumview"', 'android:label="틈뷰"')

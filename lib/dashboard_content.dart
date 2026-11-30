@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:battery_plus/battery_plus.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'accessory_card.dart';
 import 'layout.dart';
 import 'focus_timer.dart';
 import 'reading_card.dart';
@@ -297,6 +298,9 @@ class _ContentState extends State<DashboardContent> {
   Widget action(String text,VoidCallback callback)=>Align(alignment:Alignment.centerLeft,child:TextButton(style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:4,vertical:4),minimumSize:const Size(48,48)),onPressed:widget.editing?null:callback,child:Text(text)));
   @override Widget build(BuildContext context){final now=widget.now;
     final style=widget.deskStyle;
+    if(widget.tile.kind=='battery' && style?.design=='devices'){
+      return AccessoryCard(phone:level,charging:batteryState==BatteryState.charging,active:!widget.editing);
+    }
     if(style!=null && ['clock','calendar','battery','weather'].contains(widget.tile.kind)){
       return DeskFace(kind:widget.tile.kind,style:style,now:now,ink:widget.deskInk!,
         weather:weather,weatherStatus:weatherBusy?'기온 확인 중':weatherError?'다시 시도':'위치 설정',
