@@ -33,18 +33,23 @@ internal fun bindStandbyChannel(engine: FlutterEngine, context: Context) {
 }
 
 class MainActivity : FlutterActivity() {
+    private var accessories: AccessoryBattery? = null
     private var calendars: DeviceCalendars? = null
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == AccessoryBattery.REQUEST) accessories?.permissionResult()
         if (requestCode == DeviceCalendars.REQUEST) calendars?.permissionResult()
     }
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         calendars?.close()
         calendars = null
+        accessories?.close()
+        accessories = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        accessories = AccessoryBattery(this, flutterEngine)
         calendars = DeviceCalendars(this, flutterEngine)
         bindStandbyChannel(flutterEngine, this)
     }
