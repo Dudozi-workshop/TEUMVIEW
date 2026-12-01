@@ -150,7 +150,7 @@ class _ShortcutCardState extends State<ShortcutCard> {
     }
   }
 
-  Future<void> activate(bool settings) async {
+  Future<void> useShortcut(bool settings) async {
     if (busy || widget.editing || !_android) return;
     busy = true;
     try {
@@ -191,7 +191,7 @@ class _ShortcutCardState extends State<ShortcutCard> {
       children: [
         Positioned.fill(
           child: InkWell(
-            onTap: enabled ? () => activate(false) : null,
+            onTap: enabled ? () => useShortcut(false) : null,
             child: Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -207,13 +207,23 @@ class _ShortcutCardState extends State<ShortcutCard> {
           ),
         ),
         if (enabled && data.isNotEmpty)
-          Align(
-            alignment: Alignment.topRight,
-            child: IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: '바로가기 변경',
-              onPressed: () => activate(true),
-              icon: const Icon(Icons.edit_outlined, size: 15),
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: FractionallySizedBox(
+                widthFactor: .4,
+                heightFactor: .5,
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    tooltip: '바로가기 변경',
+                    onPressed: () => useShortcut(true),
+                    icon: const Icon(Icons.edit_outlined, size: 15),
+                  ),
+                ),
+              ),
             ),
           ),
       ],

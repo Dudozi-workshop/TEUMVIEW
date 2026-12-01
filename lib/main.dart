@@ -357,7 +357,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
   Widget frame(Tile t,Board board,bool wide,double cw,double ch){
     final style=readStyle(t,board.desk);
-    final face=DashboardContent(key:ValueKey(t.id),tile:t,prefs:widget.prefs,now:now,editing:editing,
+    final face=DashboardContent(key:ValueKey(t.id),tile:t,prefs:widget.prefs,now:now,editing:editing||standby,
       deskStyle:style,deskInk:style?.inkOn(backdrop(context,board.desk)));
     return Positioned(key:ValueKey(t.id),left:t.x*cw,top:t.y*ch,width:t.w*cw,height:t.h*ch,
       child:TileFrame(editing:editing,selected:selected==t.id,surface:style?.surface??widget.surface,
