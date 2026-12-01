@@ -6,6 +6,8 @@ import 'package:battery_plus/battery_plus.dart';
 import 'accessory_card.dart';
 import 'photo_frame.dart';
 import 'music_card.dart';
+import 'phone_cards.dart';
+import 'world_clock.dart';
 import 'layout.dart';
 import 'focus_timer.dart';
 import 'reading_card.dart';
@@ -13,7 +15,7 @@ import 'weather.dart';
 import 'desk_cards.dart';
 import 'calendar_widgets.dart';
 
-const widgetLabels = {'timer':'집중 타이머','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진 액자','music':'음악'};
+const widgetLabels = {'timer':'집중 타이머','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진 액자','music':'음악','favorite':'즐겨찾기 앱','contact':'연락처','notifications':'알림 모음','worldClock':'세계시계'};
 class DashboardContent extends StatefulWidget {
   const DashboardContent({super.key,required this.tile,required this.prefs,required this.now,required this.editing,this.deskStyle,this.deskInk});
   final DeskStyle? deskStyle; final Color? deskInk;
@@ -341,6 +343,9 @@ class _ContentState extends State<DashboardContent> {
         fraction: level == null ? null : (level! / 100).clamp(0.0, 1.0).toDouble());
     case 'dday':final target=DateTime.tryParse(saved);final days=target==null?null:DateTime.utc(target.year,target.month,target.day).difference(DateTime.utc(now.year,now.month,now.day)).inDays;return panel('디데이',[Text(days==null?'목표일 미설정':days==0?'D-Day':days>0?'D-$days':'D+${-days}',style:Theme.of(context).textTheme.headlineMedium),action('목표일 설정',()async{final d=await showDatePicker(context:context,initialDate:now,firstDate:DateTime(1900),lastDate:DateTime(2100));if(d!=null)await save(d.toIso8601String());})]);
     case 'photo':return PhotoFrame(raw:saved,now:now,editing:widget.editing,save:save);
+    case 'favorite':case 'contact':return ShortcutCard(contact:widget.tile.kind=='contact',raw:saved,save:save,editing:widget.editing);
+    case 'worldClock':return WorldClock(raw:saved,now:now,save:save,editing:widget.editing);
+    case 'notifications':return NotificationCard(active:!widget.editing,preview:style?.design=='preview');
     case 'music':return MusicCard(active:!widget.editing);
     default:return const SizedBox.shrink();
   }}

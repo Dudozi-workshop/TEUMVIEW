@@ -181,6 +181,9 @@ class _PanelDisplayState extends State<PanelDisplay> {
                                       'memo',
                                       'photo',
                                       'music',
+                                      'contact',
+                                      'favorite',
+                                      'notifications',
                                       'dday',
                                     ].contains(t.kind)
                                 ? const Center(
