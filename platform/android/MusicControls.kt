@@ -15,7 +15,15 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 // Android grants access to active media sessions through this user-enabled component.
-class DashboardMediaAccess : NotificationListenerService()
+class DashboardMediaAccess : NotificationListenerService() {
+    companion object {
+        var connected: DashboardMediaAccess? = null
+            private set
+    }
+    override fun onListenerConnected() { super.onListenerConnected(); connected=this }
+    override fun onListenerDisconnected() { if(connected===this) connected=null; super.onListenerDisconnected() }
+    override fun onDestroy() { if(connected===this) connected=null; super.onDestroy() }
+}
 
 internal class MusicControls(private val activity: Activity, engine: FlutterEngine) {
     private val component = ComponentName(activity, DashboardMediaAccess::class.java)

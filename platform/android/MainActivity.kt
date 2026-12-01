@@ -33,15 +33,23 @@ internal fun bindStandbyChannel(engine: FlutterEngine, context: Context) {
 }
 
 class MainActivity : FlutterActivity() {
+    private var phoneCards: PhoneCards? = null
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==PhoneCards.CONTACT_PICK) phoneCards?.contactResult(resultCode,data)
+    }
     private var music: MusicControls? = null
     private var accessories: AccessoryBattery? = null
     private var calendars: DeviceCalendars? = null
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == PhoneCards.CALL_PERMISSION) phoneCards?.callPermissionResult()
         if (requestCode == AccessoryBattery.REQUEST) accessories?.permissionResult()
         if (requestCode == DeviceCalendars.REQUEST) calendars?.permissionResult()
     }
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        phoneCards?.close()
+        phoneCards = null
         music?.close()
         music = null
         calendars?.close()
@@ -52,6 +60,7 @@ class MainActivity : FlutterActivity() {
     }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        phoneCards = PhoneCards(this, flutterEngine)
         music = MusicControls(this, flutterEngine)
         accessories = AccessoryBattery(this, flutterEngine)
         calendars = DeviceCalendars(this, flutterEngine)

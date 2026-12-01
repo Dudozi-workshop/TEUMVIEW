@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-const widgetKinds = ['clock','date','weather','calendar','agenda','tasks','memo','battery','dday','photo','timer','music'];
+const widgetKinds = ['clock','date','weather','calendar','agenda','tasks','memo','battery','dday','photo','timer','music','favorite','contact','notifications','worldClock'];
 
 class Tile {
   const Tile(this.id, this.kind, this.x, this.y, this.w, this.h);

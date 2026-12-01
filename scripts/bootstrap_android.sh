@@ -34,13 +34,21 @@ if '.PanelDreamService' not in s:
     s=s.replace('</application>',service+'</application>',1)
 if '.DashboardMediaAccess' not in s:
     service = """        <service android:name=".DashboardMediaAccess"
-            android:label="틈뷰 음악" android:exported="false"
+            android:label="틈뷰 음악 및 알림" android:exported="false"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
-            <meta-data android:name="android.service.notification.default_filter_types" android:value="" />
         </service>
     """
     s=s.replace('</application>',service+'</application>',1)
+s=s.replace('android:label="틈뷰 음악"','android:label="틈뷰 음악 및 알림"').replace('            <meta-data android:name="android.service.notification.default_filter_types" android:value="" />\n','')
+if 'android.permission.CALL_PHONE' not in s:
+    s=s.replace('<application', '<uses-permission android:name="android.permission.CALL_PHONE" />\n    <uses-feature android:name="android.hardware.telephony" android:required="false" />\n    <application', 1)
+launcher_query='<intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>'
+if launcher_query not in s:
+    if '<queries>' in s:
+        s=s.replace('<queries>', '<queries>'+launcher_query,1)
+    else:
+        s=s.replace('<application', '<queries>'+launcher_query+'</queries>\n    <application',1)
 p.write_text(s)
 PY
 if [ -d branding/android-res ]; then
