@@ -32,6 +32,15 @@ if '.PanelDreamService' not in s:
         </service>
     """
     s=s.replace('</application>',service+'</application>',1)
+if '.DashboardMediaAccess' not in s:
+    service = """        <service android:name=".DashboardMediaAccess"
+            android:label="틈뷰 음악" android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="" />
+        </service>
+    """
+    s=s.replace('</application>',service+'</application>',1)
 p.write_text(s)
 PY
 if [ -d branding/android-res ]; then

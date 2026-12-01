@@ -425,12 +425,12 @@ class WidgetPicker extends StatelessWidget {
     'timer': Icons.timer_outlined, 'clock': Icons.schedule, 'date': Icons.today, 'weather': Icons.wb_sunny_outlined,
     'calendar': Icons.calendar_month, 'agenda': Icons.event_note, 'tasks': Icons.checklist,
     'memo': Icons.notes, 'battery': Icons.battery_full, 'dday': Icons.flag_outlined,
-    'photo': Icons.image_outlined,
+    'photo': Icons.image_outlined, 'music':Icons.music_note_outlined,
   };
   static const samples = <String, String>{
     'timer':'25:00','clock':'09:41', 'date':'11월 26일', 'weather':'18° · 맑음',
     'calendar':'월 화 수 목 금', 'agenda':'09:00 일정', 'tasks':'할 일 2/4',
-    'memo':'오늘의 메모', 'battery':'85%', 'dday':'D-7', 'photo':'사진',
+    'memo':'오늘의 메모', 'battery':'85%', 'dday':'D-7', 'photo':'갤러리 사진', 'music':'현재 재생 중',
   };
   @override
   Widget build(BuildContext context) {
