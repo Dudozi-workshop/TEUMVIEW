@@ -5,7 +5,7 @@ import 'weather.dart';
 
 const deskDesigns = {
   'clock': {'light':'얇은 숫자','segment':'세그먼트 + 날짜','twelve':'열두 눈금','four':'네 눈금','flip':'플립 듀오','orbit':'오비트'},
-  'weather': {'current':'현재 기온','range':'최저·최고'},
+  'weather': {'current':'현재 기온','range':'최저·최고','week':'주간 예보'},
   'battery': {'bar':'잔량 막대','ring':'원형 게이지','devices':'연결 기기'},
   'agenda': {'next':'다음 일정','agenda':'일정 목록','countdown':'시작까지'},
   'tasks': {'list':'체크리스트','single':'한 가지 할 일','progress':'진행률'},
@@ -100,6 +100,14 @@ class DeskFace extends StatelessWidget {
       code==45||code==48?Icons.blur_on:code>=95?Icons.thunderstorm_outlined:
       (code>=71&&code<=77)||(code>=85&&code<=86)?Icons.ac_unit:Icons.grain;
     String temp(double? v)=>v==null?'—':'${v.round()}°';
+    if(style.design=='week'){
+      if(v.days.isEmpty) return label('예보 없음',18);
+      return column([label('주간 예보',20),const SizedBox(height:6),
+        line([for(final day in v.days) Padding(padding:const EdgeInsets.symmetric(horizontal:4),
+          child:column([label(_days[day.date.weekday%7],17),label(describeWeather(day.code),13),
+            label(temp(day.high),18,weight:FontWeight.w700),label(temp(day.low),16)]))]),
+        if(weatherDetail!=null)label(weatherDetail!,14)]);
+    }
     return column([line([Icon(icon,color:ink,size:48),const SizedBox(width:14),label(temp(v.temperature),62,font:'DeskLight')]),
       if(style.design=='range')label('↓ ${temp(v.low)}     ↑ ${temp(v.high)}',20),
       if(weatherDetail!=null)label(weatherDetail!,14)]);

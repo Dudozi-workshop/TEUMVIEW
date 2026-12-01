@@ -180,6 +180,7 @@ class _PanelDisplayState extends State<PanelDisplay> {
                                       'tasks',
                                       'memo',
                                       'photo',
+                                      'music',
                                       'dday',
                                     ].contains(t.kind)
                                 ? const Center(

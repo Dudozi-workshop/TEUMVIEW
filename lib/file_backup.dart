@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'board_store.dart';
+import 'photo_frame.dart';
 
 class FileBackup {
   FileBackup(this.store);
@@ -25,9 +26,13 @@ class FileBackup {
       assets[id] = base64Encode(await file.readAsBytes());
       return id;
     }
+    final frames={for(final id in store.ids) for(final wide in [false,true])
+      for(final tile in store.load(id,wide).tiles) if(tile.kind=='photo') 'content_${tile.id}'};
     for (final key in settings.keys.toList()) {
       final value = settings[key];
-      if ((key.toString().startsWith('content_') || key.toString().startsWith('board_photo_')) && value is String && (value.startsWith('${dir.path}/photo_') || value.startsWith('${dir.path}/restore_'))) {
+      if(frames.contains(key) && value is String && value.startsWith(FrameAlbum.marker)){
+        settings[key]={'frameAssets':[for(final path in FrameAlbum.read(value)) {'asset':await pack(path)}]};
+      } else if ((key.toString().startsWith('content_') || key.toString().startsWith('board_photo_')) && value is String && (value.startsWith('${dir.path}/photo_') || value.startsWith('${dir.path}/restore_'))) {
         settings[key] = {'asset':await pack(value)};
       } else if (key == 'custom_skin' && value is String) {
         final skin = jsonDecode(value) as Map;
@@ -65,7 +70,11 @@ class FileBackup {
       for (final key in settings.keys.toList()) {
         final value = settings[key];
         if (key.startsWith('board_photo_') && value is! Map) throw const FormatException('Invalid panel photo');
-        if ((key.startsWith('content_') || key.startsWith('board_photo_')) && value is Map) {settings[key] = await unpack(value);}
+        if(key.startsWith('content_') && value is Map && value.containsKey('frameAssets')){
+          final refs=value['frameAssets'];
+          if(refs is! List || refs.length>FrameAlbum.maxPhotos) throw const FormatException('Invalid frame');
+          settings[key]=FrameAlbum.encode([for(final ref in refs) await unpack(ref)]);
+        } else if ((key.startsWith('content_') || key.startsWith('board_photo_')) && value is Map) {settings[key] = await unpack(value);}
         else if (key == 'custom_skin' && value is String) {
           final skin = jsonDecode(value) as Map;
           if (skin['photo'] is Map) skin['photo'] = await unpack(skin['photo']);

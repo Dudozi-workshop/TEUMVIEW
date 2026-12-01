@@ -1,0 +1,196 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+const musicChannel = MethodChannel('com.dudozi.teumview/music');
+
+class MusicCard extends StatefulWidget {
+  const MusicCard({super.key, required this.active});
+  final bool active;
+  @override
+  State<MusicCard> createState() => _MusicCardState();
+}
+
+class _MusicCardState extends State<MusicCard> with WidgetsBindingObserver {
+  Map snapshot = const {};
+  Timer? timer;
+  int generation = 0;
+  bool visible = false, resumed = true;
+  bool get android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    resumed = state == null || state == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = TickerMode.of(context);
+    if (visible != next) {
+      visible = next;
+      restart();
+    }
+  }
+
+  @override
+  void didUpdateWidget(MusicCard old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active) restart();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    resumed = state == AppLifecycleState.resumed;
+    setState(restart);
+  }
+
+  void restart() {
+    timer?.cancel();
+    final epoch = ++generation;
+    snapshot = const {};
+    if (widget.active && android && visible && resumed)
+      unawaited(refresh(epoch));
+  }
+
+  Future<void> refresh(int epoch) async {
+    Map data;
+    try {
+      data = await musicChannel.invokeMapMethod('snapshot') ?? {};
+    } on PlatformException {
+      data = {'status': 'unavailable'};
+    } on MissingPluginException {
+      data = {'status': 'unavailable'};
+    }
+    if (!mounted || epoch != generation) return;
+    setState(() => snapshot = data);
+    timer = Timer(const Duration(seconds: 5), () => refresh(epoch));
+  }
+
+  Future<void> command(String action) async {
+    final epoch = generation;
+    try {
+      if (action == 'settings') {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('음악 앱 연결'),
+            content: const Text(
+              'Android의 알림 접근을 허용하면 현재 곡과 재생 버튼을 표시할 수 있어요. 음악 카드는 곡 정보를 기기에 저장하지 않아요.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('취소'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('설정 열기'),
+              ),
+            ],
+          ),
+        );
+        if (ok == true && mounted && epoch == generation)
+          await musicChannel.invokeMethod('settings');
+      } else {
+        await musicChannel.invokeMethod('command', {
+          'app': snapshot['app'],
+          'action': action,
+        });
+      }
+    } on PlatformException {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('음악 앱과 연결할 수 없어요.')));
+    }
+    if (mounted && epoch == generation) restart();
+  }
+
+  @override
+  void dispose() {
+    generation++;
+    timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = snapshot['status'];
+    final playing = snapshot['playing'] == true;
+    final title = snapshot['title'];
+    Widget control(String action, String label, IconData icon) => IconButton(
+      tooltip: label,
+      icon: Icon(icon),
+      onPressed: snapshot[action] == true ? () => command(action) : null,
+    );
+    final message = !widget.active
+        ? '음악'
+        : !android
+        ? 'Android에서 사용 가능'
+        : switch (status) {
+            'permission' => '음악 앱 연결',
+            'empty' => '음악 앱에서 재생해 주세요',
+            'locked' => '잠금 중',
+            'unavailable' => '음악 앱 확인 불가',
+            _ => '음악 확인 중',
+          };
+    if (status != 'ready')
+      return Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: status == 'permission'
+              ? TextButton.icon(
+                  onPressed: () => command('settings'),
+                  icon: const Icon(Icons.music_note),
+                  label: Text(message),
+                )
+              : Text(message),
+        ),
+      );
+    return LayoutBuilder(
+      builder: (context, box) => Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: box.maxWidth.clamp(156.0, 420.0).toDouble(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title is String && title.isNotEmpty ? title : '재생 정보 없음',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (snapshot['artist'] is String)
+                  Text(
+                    snapshot['artist'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    control('previous', '이전 곡', Icons.skip_previous),
+                    control(
+                      'toggle',
+                      playing ? '일시정지' : '재생',
+                      playing ? Icons.pause : Icons.play_arrow,
+                    ),
+                    control('next', '다음 곡', Icons.skip_next),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

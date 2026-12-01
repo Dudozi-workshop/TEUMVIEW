@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:battery_plus/battery_plus.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'accessory_card.dart';
+import 'photo_frame.dart';
+import 'music_card.dart';
 import 'layout.dart';
 import 'focus_timer.dart';
 import 'reading_card.dart';
@@ -14,7 +13,7 @@ import 'weather.dart';
 import 'desk_cards.dart';
 import 'calendar_widgets.dart';
 
-const widgetLabels = {'timer':'집중 타이머','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진'};
+const widgetLabels = {'timer':'집중 타이머','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진 액자','music':'음악'};
 class DashboardContent extends StatefulWidget {
   const DashboardContent({super.key,required this.tile,required this.prefs,required this.now,required this.editing,this.deskStyle,this.deskInk});
   final DeskStyle? deskStyle; final Color? deskInk;
@@ -28,6 +27,8 @@ class _ContentState extends State<DashboardContent> {
   final battery=Battery();
   WeatherReading? weather; bool weatherBusy=false; bool weatherError=false;
   Future<void> refreshWeather() async {
+    final lifecycle=WidgetsBinding.instance.lifecycleState;
+    if (lifecycle!=null && lifecycle!=AppLifecycleState.resumed) return;
     final location = saved;
     final parts=location.split(','); if(parts.length!=2||weatherBusy)return;
     final lat=double.tryParse(parts[0]),lon=double.tryParse(parts[1]); if(lat==null||lon==null)return;
@@ -44,7 +45,7 @@ class _ContentState extends State<DashboardContent> {
   @override void initState(){super.initState();if(widget.tile.kind=='battery'){refresh();poll=Timer.periodic(const Duration(seconds:30),(_)=>refresh());}else if(widget.tile.kind=='weather'){refreshWeather();poll=Timer.periodic(const Duration(minutes:15),(_)=>refreshWeather());}}
   Future<void> refresh() async {try {final l=await battery.batteryLevel;final s=await battery.batteryState;if(mounted)setState((){level=l>=0&&l<=100?l:null;batteryState=s;});}catch(_){if(mounted)setState(()=>level=null);}}
   @override void dispose(){poll?.cancel();super.dispose();}
-  Future<void> save(String value) async {await widget.prefs.setString(storageKey,value);if(mounted)setState((){});}
+  Future<void> save(String value) async {if(!await widget.prefs.setString(storageKey,value)) throw StateError('Save failed');if(mounted)setState((){});}
   Future<String?> prompt(String title, String initial) {
     var value = initial;
     return showDialog<String>(context: context, builder: (ctx) => AlertDialog(
@@ -58,7 +59,6 @@ class _ContentState extends State<DashboardContent> {
     ));
   }
   List<Map<String,dynamic>> get tasks {try{return (jsonDecode(saved) as List).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}catch(_){return [];}}
-  Future<void> pickPhoto() async {try{final picked=await ImagePicker().pickImage(source:ImageSource.gallery);if(picked==null)return;final dir=await getApplicationDocumentsDirectory();final file=await File(picked.path).copy('${dir.path}/photo_${widget.tile.id}_${DateTime.now().microsecondsSinceEpoch}');await save(file.path);}catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('사진을 불러오지 못했습니다.')));}}
   String two(int n)=>n.toString().padLeft(2,'0');
   Future<void> setWeatherLocation() async {
     final picked = await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(
@@ -93,7 +93,12 @@ class _ContentState extends State<DashboardContent> {
     final action = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(child: ListView(shrinkWrap: true, children: [
-        ListTile(title: const Text('날씨'), subtitle: Text('Open-Meteo · $saved')),
+        ListTile(title: const Text('날씨'), subtitle: Text('MET Norway · $saved')),
+        if(weather!=null) for(final d in weather!.days) ListTile(
+          title:Text('${d.date.month}/${d.date.day} · ${describeWeather(d.code)}'),
+          trailing:Text('${d.low.round()}° / ${d.high.round()}°')),
+        const Padding(padding:EdgeInsets.symmetric(horizontal:16),child:SelectableText(
+          'MET Norway · CC BY 4.0\nhttps://creativecommons.org/licenses/by/4.0/\n휴대폰 시간대 기준. 최저·최고는 제공된 시간대별 예보에서 계산합니다.')),
         ListTile(leading: const Icon(Icons.refresh), title: const Text('새로고침'),
           enabled: !weatherBusy, onTap: () => Navigator.pop(ctx, 'refresh')),
         ListTile(leading: const Icon(Icons.place_outlined), title: const Text('위치 설정'),
@@ -318,8 +323,8 @@ class _ContentState extends State<DashboardContent> {
     case 'weather':
       final reading = weather;
       final state = weatherBusy ? '갱신 중' : weatherError ? '갱신 실패' : '위치 설정';
-      final detail = reading == null ? 'Open-Meteo' :
-        '${reading.description} · ${weatherError ? '갱신 실패' : "${two(reading.fetchedAt.hour)}:${two(reading.fetchedAt.minute)} 갱신"} · Open-Meteo';
+      final detail = reading == null ? 'MET Norway' :
+        '${reading.description} · ${weatherError ? '갱신 실패' : "${two(reading.fetchedAt.hour)}:${two(reading.fetchedAt.minute)} 갱신"} · MET Norway';
       return ReadingCard(label: '날씨', icon: Icons.thermostat_outlined,
         value: reading == null ? state : '${reading.temperature.round()}°',
         detail: detail, onTap: widget.editing ? null : weatherOptions);
@@ -335,7 +340,8 @@ class _ContentState extends State<DashboardContent> {
         value: level == null ? '확인 불가' : '$level%',
         fraction: level == null ? null : (level! / 100).clamp(0.0, 1.0).toDouble());
     case 'dday':final target=DateTime.tryParse(saved);final days=target==null?null:DateTime.utc(target.year,target.month,target.day).difference(DateTime.utc(now.year,now.month,now.day)).inDays;return panel('디데이',[Text(days==null?'목표일 미설정':days==0?'D-Day':days>0?'D-$days':'D+${-days}',style:Theme.of(context).textTheme.headlineMedium),action('목표일 설정',()async{final d=await showDatePicker(context:context,initialDate:now,firstDate:DateTime(1900),lastDate:DateTime(2100));if(d!=null)await save(d.toIso8601String());})]);
-    case 'photo':return Column(children:[Expanded(child:saved.isEmpty?const Center(child:Text('사진 없음')):Image.file(File(saved),fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Text('사진 없음'))),action('사진 선택',pickPhoto)]);
+    case 'photo':return PhotoFrame(raw:saved,now:now,editing:widget.editing,save:save);
+    case 'music':return MusicCard(active:!widget.editing);
     default:return const SizedBox.shrink();
   }}
 }
