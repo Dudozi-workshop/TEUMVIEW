@@ -90,7 +90,7 @@ void main() {
     await tester.pumpWidget(card(true));
     await tester.pumpAndSettle();
     expect(find.text('곡 제목'), findsOneWidget);
-    expect(tester.widget<IconButton>(find.byTooltip('다음 곡')).onPressed, isNull);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.skip_next)).onPressed, isNull);
     await tester.tap(find.byTooltip('일시정지'));
     await tester.pumpAndSettle();
     expect(calls, contains('command'));
