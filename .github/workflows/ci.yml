@@ -29,3 +29,89 @@ jobs:
           name: teumview-arm64-qa
           path: build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
           if-no-files-found: error
+
+  native-smoke:
+    name: Android emulator smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/work/desk-start-prototype'
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: teumview-debug-apk
+          path: /tmp/teumview-apk
+      - name: Start a disposable Android 14 device
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/teumview-evidence
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          sudo chmod 0600 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          sdk="$ANDROID_HOME"
+          image='system-images;android-34;google_apis;x86_64'
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "$image"
+          printf 'no\n' | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --name teumview-qa --package "$image" --device pixel_2 --force
+          "$sdk/emulator/emulator" -accel-check
+          "$sdk/emulator/emulator" -avd teumview-qa -accel on -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect > /tmp/teumview-evidence/emulator.log 2>&1 &
+          export PATH="$sdk/platform-tools:$PATH"
+          timeout 90 adb wait-for-device
+          timeout 180 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+      - name: Verify APK and capture portrait and landscape
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          evidence=/tmp/teumview-evidence
+          apk=/tmp/teumview-apk/app-debug.apk
+          package=com.dudozi.teumview
+          sha256sum "$apk" > "$evidence/apk.sha256"
+          unzip -Z1 "$apk" | grep -E '^lib/x86_64/libflutter\.so$'
+          timeout 90 adb install "$apk"
+          component="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$package" | tr -d '\r' | tail -n 1)"
+          [[ "$component" == "$package/"* ]]
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell settings put system accelerometer_rotation 0
+          adb shell settings put system user_rotation 0
+          adb logcat -c
+          adb shell am start -W -n "$component" | tee "$evidence/launch.txt"
+          grep -q '^Status: ok' "$evidence/launch.txt"
+          snapshot() {
+            local screen="$1"
+            for i in {1..20}; do
+              adb shell dumpsys activity activities > "$evidence/activities-$screen.txt"
+              if grep -E 'mResumedActivity|topResumedActivity' "$evidence/activities-$screen.txt" | grep -Fq "$package/"; then break; fi
+              sleep 1
+            done
+            grep -E 'mResumedActivity|topResumedActivity' "$evidence/activities-$screen.txt" | grep -F "$package/"
+            sleep 2
+            adb exec-out screencap -p > "$evidence/$screen.png"
+          }
+          snapshot portrait
+          adb shell settings put system user_rotation 1
+          sleep 3
+          snapshot landscape
+          adb logcat -b crash -d > "$evidence/crash.txt"
+          if grep -Fq "Process: $package," "$evidence/crash.txt"; then cat "$evidence/crash.txt"; exit 1; fi
+          python3 - "$evidence" <<'PY'
+          import pathlib, struct, sys
+          base = pathlib.Path(sys.argv[1])
+          for name in ("portrait", "landscape"):
+              data = (base / f"{name}.png").read_bytes()
+              assert data.startswith(b"\x89PNG\r\n\x1a\n"), name
+              w, h = struct.unpack(">II", data[16:24])
+              print(f"{name}: {w}×{h}")
+              assert (h > w if name == "portrait" else w > h), (name, w, h)
+          PY
+      - name: Stop the test device
+        if: always()
+        run: timeout 15 "$ANDROID_HOME/platform-tools/adb" emu kill || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: teumview-native-smoke
+          path: /tmp/teumview-evidence/
+          retention-days: 7
