@@ -2,6 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'layout.dart';
 
+/// Shared geometry for the Desk Start surface. Other presets keep their
+/// existing preview spacing. Never mutate the stored tile rectangles.
+abstract final class DeskStarterGeometry {
+  static const double frameMargin = 3;
+  static double contentInset(Size size) =>
+      (size.shortestSide * .07).clamp(2.0, 14.0).toDouble();
+
+  static EdgeInsets gridInsets({
+    required bool starter, required bool wide, required double height,
+    bool editing = false, double drift = 0,
+  }) {
+    final footer = starter && wide && height < 320 && !editing ? 14.0 : 0.0;
+    return EdgeInsets.fromLTRB(8 + drift, 8, 8, 8 + footer + drift);
+  }
+
+  static double cardOffset({
+    required bool starter, required bool wide, required String kind,
+    required bool studio, bool editing = false,
+  }) => starter && !wide && studio && !editing ? switch (kind) {
+    'agenda' => 8.0, 'timer' => 4.0, _ => 0.0,
+  } : 0;
+}
+
 /// Each nonzero axis identifies which edge the user grabbed.
 Tile dragTile(Tile tile,Offset delta,double cw,double ch,Alignment? edge){
   final x=(delta.dx/cw).round(),y=(delta.dy/ch).round();
@@ -34,7 +57,7 @@ class _TileFrameState extends State<TileFrame>{
   @override Widget build(BuildContext context){
     final selected=widget.editing&&widget.selected;
     final accent=Theme.of(context).colorScheme.primary;
-    return Padding(padding:const EdgeInsets.all(3),child:GestureDetector(behavior:HitTestBehavior.opaque,
+    return Padding(padding:const EdgeInsets.all(DeskStarterGeometry.frameMargin),child:GestureDetector(behavior:HitTestBehavior.opaque,
       onTap:widget.editing?widget.select:null,
       onLongPressStart:(_){moving=selected;delta=Offset.zero;widget.select();},
       onLongPressMoveUpdate:(d){if(moving){delta=d.offsetFromOrigin;widget.preview(delta,null);}},
@@ -43,7 +66,7 @@ class _TileFrameState extends State<TileFrame>{
       child:Listener(onPointerCancel:(_)=>cancel(),child:DecoratedBox(decoration:BoxDecoration(color:widget.surface,borderRadius:BorderRadius.circular(widget.radius),
         border:selected?Border.all(color:accent.withAlpha(150)):null),
         child:LayoutBuilder(builder:(context,c){
-          final inset=(c.biggest.shortestSide*.07).clamp(2.0,14.0).toDouble();
+          final inset=DeskStarterGeometry.contentInset(c.biggest);
           final target=(c.biggest.shortestSide*.28).clamp(0.0,36.0).toDouble();
           return Stack(fit:StackFit.expand,children:[
             Padding(padding:EdgeInsets.all(inset),child:IgnorePointer(ignoring:widget.editing,child:widget.content)),

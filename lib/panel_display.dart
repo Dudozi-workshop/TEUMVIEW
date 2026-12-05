@@ -10,6 +10,7 @@ import 'panel_appearance.dart';
 import 'dashboard_content.dart';
 import 'desk_cards.dart';
 import 'skin.dart';
+import 'tile_frame.dart';
 
 const standbyChannel = MethodChannel('com.dudozi.teumview/standby');
 const wallpapers = {
@@ -101,7 +102,15 @@ class _PanelDisplayState extends State<PanelDisplay> {
     return IgnorePointer(
       child: LayoutBuilder(
         builder: (context, c) {
-          final b = store.load(id, c.maxWidth > c.maxHeight);
+          final wide = c.maxWidth > c.maxHeight;
+          final b = store.load(id, wide);
+          final starter = b.desk && id == 'default' &&
+              store.prefs.getString('board_template_$id') == 'deskStart';
+          final grid = starter ? DeskStarterGeometry.gridInsets(
+            starter: starter, wide: wide, height: c.maxHeight,
+          ) : EdgeInsets.zero;
+          final cw = (c.maxWidth - grid.horizontal).clamp(0.0, double.infinity) / b.cols;
+          final ch = (c.maxHeight - grid.vertical).clamp(0.0, double.infinity) / b.rows;
           final free = freePanelSets.contains(skin);
           final photo = (redact || skin != null)
               ? null
@@ -129,10 +138,10 @@ class _PanelDisplayState extends State<PanelDisplay> {
                   Image.asset('assets/desk/$wall.jpg', fit: BoxFit.cover),
                 for (final t in b.tiles)
                   Positioned(
-                    left: t.x * c.maxWidth / b.cols,
-                    top: t.y * c.maxHeight / b.rows,
-                    width: t.w * c.maxWidth / b.cols,
-                    height: t.h * c.maxHeight / b.rows,
+                    left: grid.left + t.x * cw,
+                    top: grid.top + t.y * ch,
+                    width: t.w * cw,
+                    height: t.h * ch,
                     child: Builder(
                       builder: (context) {
                         final supported = deskDesigns.containsKey(t.kind);
@@ -163,11 +172,20 @@ class _PanelDisplayState extends State<PanelDisplay> {
                                     ? Brightness.dark
                                     : Brightness.light,
                               );
+                        const margin = DeskStarterGeometry.frameMargin;
+                        final offset = DeskStarterGeometry.cardOffset(
+                          starter: starter, wide: wide, kind: t.kind,
+                          studio: style?.design == 'studio',
+                        );
+                        final inset = starter ? DeskStarterGeometry.contentInset(Size(
+                          (t.w * cw - 2 * margin).clamp(0.0, double.infinity).toDouble(),
+                          (t.h * ch - offset - 2 * margin).clamp(0.0, double.infinity).toDouble(),
+                        )) : 8.0;
                         return Theme(
                           data: theme,
                           child: Container(
-                            margin: const EdgeInsets.all(3),
-                            padding: const EdgeInsets.all(8),
+                            margin: EdgeInsets.fromLTRB(margin, margin + offset, margin, margin),
+                            padding: EdgeInsets.all(inset),
                             decoration: BoxDecoration(
                               color:
                                   style?.surface ?? theme.colorScheme.surface,

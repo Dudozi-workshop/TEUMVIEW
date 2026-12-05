@@ -359,11 +359,11 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final style=readStyle(t,board.desk);
     final face=DashboardContent(key:ValueKey(t.id),tile:t,prefs:widget.prefs,now:now,editing:editing||standby,
       deskStyle:style,deskInk:style?.inkOn(backdrop(context,board.desk)));
-    final snugStarter = !wide && board.desk && style?.design == 'studio' &&
-        widget.prefs.getString('board_template_$active') == 'deskStart';
-    final offset = snugStarter && !editing ? switch(t.kind) {
-      'agenda' => 8.0, 'timer' => 4.0, _ => 0.0,
-    } : 0.0;
+    final offset = DeskStarterGeometry.cardOffset(
+      starter: board.desk && active == 'default' &&
+          widget.prefs.getString('board_template_$active') == 'deskStart',
+      wide: wide, kind: t.kind, studio: style?.design == 'studio', editing: editing,
+    );
     return Positioned(key:ValueKey(t.id),left:t.x*cw,top:t.y*ch,width:t.w*cw,height:t.h*ch,
       child:Padding(padding:EdgeInsets.only(top:offset),
       child:TileFrame(editing:editing,selected:selected==t.id,surface:style?.surface??widget.surface,
@@ -386,7 +386,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final current=b.tiles.where((t)=>t.id==selected).firstOrNull;
     final starter = b.desk && active == 'default' &&
         widget.prefs.getString('board_template_$active') == 'deskStart';
-    final footerInset = starter && wide && outer.maxHeight < 320 && !editing ? 14.0 : 0.0;
+    final gridInsets = DeskStarterGeometry.gridInsets(
+      starter: starter, wide: wide, height: outer.maxHeight, editing: editing,
+      drift: widget.burnin && !editing ? now.minute % 3 * 2.0 : 0,
+    );
     return Stack(fit:StackFit.expand,children:[
       if(wall!=null&&panelPhoto==null&&!widget.blackout)Image.asset('assets/desk/$wall.jpg',fit:BoxFit.cover),
       Column(children:[if(editing) SingleChildScrollView(scrollDirection:Axis.horizontal,child:Material(color:Theme.of(context).colorScheme.surface,child:Row(children:[
@@ -411,7 +414,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         }).toList();
         commit(wide,Board(base.cols,base.rows,tiles,desk:base.desk));
       },icon:const Icon(Icons.restart_alt)),
-    ]))),Expanded(child:Padding(padding:EdgeInsets.fromLTRB(8+(widget.burnin&&!editing?now.minute%3*2.0:0),8,8,8+footerInset+(widget.burnin&&!editing?now.minute%3*2.0:0)),child:LayoutBuilder(builder:(context,c){
+    ]))),Expanded(child:Padding(padding:gridInsets,child:LayoutBuilder(builder:(context,c){
       final cw=c.maxWidth/b.cols,ch=c.maxHeight/b.rows;
       return GestureDetector(behavior:HitTestBehavior.opaque,
         onHorizontalDragStart:editing?null:(_)=>travel=0,

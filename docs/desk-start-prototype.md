@@ -10,3 +10,5 @@ Reference: [PhoneBox live demo](https://ersinkoc.github.io/phonebox/) for a stro
 
 ## Verification
 Dart/Flutter tests: startup with no permission, legacy-board preservation, rotation, editing, and layout move/save/reload. Native installation, small display legibility, real Android calendar permission transitions and Galaxy Flip cover-screen launch are separate device tests. Do not merge or release from this preview alone.
+
+The regular dashboard, read-only preview, and charging standby share Desk Start's viewport insets and card spacing. The preview still hides live controls, locked standby still redacts private cards, and existing presets keep their spacing. Widget tests compare card rectangles across four viewport sizes; they do not certify physical Android or Flip cover-screen behavior.
