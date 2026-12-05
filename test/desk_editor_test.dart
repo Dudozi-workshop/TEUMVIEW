@@ -24,7 +24,12 @@ void main(){
     }
   });
   testWidgets('calendar design and transparent surface survive dashboard recreation', (tester)async{
-    SharedPreferences.setMockInitialValues({});
+    // This test covers the original Desk calendar, not the new starter layout.
+    SharedPreferences.setMockInitialValues({
+      'intro_seen': true,
+      'board_false': Board.preset(false, 'desk').encode(),
+      'board_true': Board.preset(true, 'desk').encode(),
+    });
     final prefs=await SharedPreferences.getInstance();
     Widget app()=>MaterialApp(home:Dashboard(prefs:prefs,surface:Colors.grey,onSettings:(){},burnin:false,lowPower:true,radius:8,photo:null));
     await tester.pumpWidget(app());

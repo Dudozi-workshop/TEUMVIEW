@@ -29,13 +29,15 @@ class _AgendaPanelState extends State<AgendaPanel> {
   }
   @override Widget build(BuildContext context) {
     final now=DateTime.now();
-    final end=DateTime(now.year,now.month,now.day).add(const Duration(days:2));
+    final todayOnly = widget.design == 'today';
+    final end = DateTime(now.year, now.month, now.day + (todayOnly ? 1 : 2));
     final events=service.cached(widget.prefs).where((e)=>e.start.isBefore(end)&&e.end.isAfter(now)).take(widget.design=='agenda'?6:1).toList();
     final connected=service.device(widget.prefs)||service.account!=null;
     final selected=service.selected(widget.prefs).isNotEmpty;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final emptyText = !connected ? '캘린더 연결' : !selected ? '캘린더 선택' : '예정된 일정 없음';
+    final emptyText = !connected ? '캘린더 연결' : !selected ? '캘린더 선택' :
+        todayOnly ? '오늘 남은 일정 없음' : '예정된 일정 없음';
     final today = DateTime(now.year, now.month, now.day);
     final tomorrow = DateTime(now.year, now.month, now.day + 1);
     String timeLabel(CalendarEvent event) {
@@ -77,7 +79,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
       }
       return ListView(padding: EdgeInsets.zero, children: [
         Row(children: [
-          Expanded(child: Text('일정', style: theme.textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant))),
+          Expanded(child: Text(todayOnly ? '오늘 일정' : '일정', style: theme.textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant))),
           if (busy) const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
           if (!widget.editing) SizedBox.square(dimension:48,child:menu()),
         ]),

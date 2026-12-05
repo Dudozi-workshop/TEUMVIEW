@@ -414,6 +414,22 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         if(editing&&preview!=null&&preview!.w>0&&preview!.h>0) Positioned(left:preview!.x*cw,top:preview!.y*ch,width:preview!.w*cw,height:preview!.h*ch,child:IgnorePointer(child:Container(decoration:BoxDecoration(color:(b.fits(preview!)?Colors.green:Colors.red).withAlpha(45),border:Border.all(color:b.fits(preview!)?Colors.green:Colors.red,width:2)))))
       ]));
     }))) ]),
+      if (!editing && !standby && b.desk && active == 'default' &&
+          widget.prefs.getString('board_template_$active') == 'deskStart')
+        Positioned(
+          left: 10,
+          bottom: 4,
+          child: TextButton.icon(
+            onPressed: () => beginEdit(),
+            icon: const Icon(Icons.edit_outlined, size: 17),
+            label: const Text('편집'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(76, 48),
+              backgroundColor: Theme.of(context).colorScheme.surface,
+              foregroundColor: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ),
       if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:7,height:7,margin:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Colors.white:Colors.grey,boxShadow:const [BoxShadow(blurRadius:2)]))])))),
       if(standby)GestureDetector(behavior:HitTestBehavior.opaque,onTap:(){resetIdle();setState(()=>standby=false);},child:PanelDisplay(store:store,standby:true)),
     ]);

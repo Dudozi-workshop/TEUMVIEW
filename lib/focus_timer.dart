@@ -74,6 +74,7 @@ class FocusFace extends StatelessWidget {
 
     return LayoutBuilder(builder: (context, space) {
       final compact = space.maxHeight < 100 || space.maxWidth < 100;
+      final deck = design == 'deck';
       final face = design == 'ring'
           ? Padding(
               padding: const EdgeInsets.all(3),
@@ -89,6 +90,12 @@ class FocusFace extends StatelessWidget {
                   ])))
           : digits;
       final body = Column(children: [
+        if (deck && !compact)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('집중 타이머',
+              style: Theme.of(context).textTheme.labelMedium),
+          ),
         Expanded(
             child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: space.maxWidth * .04),
@@ -96,10 +103,14 @@ class FocusFace extends StatelessWidget {
                     widthFactor: .92,
                     heightFactor: .86,
                     child: design == 'ring' ? Center(child: face) : face))),
-        if (design == 'track' && space.maxHeight >= 38)
+        if ((design == 'track' || deck) && space.maxHeight >= 38)
           Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: LinearProgressIndicator(value: ratio)),
+              child: LinearProgressIndicator(
+                  value: ratio,
+                  color: deck ? const Color(0xff497461) : null,
+                  backgroundColor: deck ? const Color(0xffaecaba) : null,
+                )),
         if (save != null && !compact)
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             IconButton(

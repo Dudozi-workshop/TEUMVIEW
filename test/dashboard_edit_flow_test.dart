@@ -30,6 +30,33 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('offline starter is visible and editor is reachable by tap', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final prefs = await openBoard(tester, {});
+    final store = BoardStore(prefs);
+    expect(store.load('default', false).tiles.map((t) => t.kind),
+        ['clock', 'agenda', 'timer']);
+    expect(find.text('캘린더 연결'), findsOneWidget);
+    expect(find.text('TEUMVIEW  /  DESK'), findsOneWidget);
+    expect(find.text('집중 타이머'), findsOneWidget);
+    expect(find.text('편집'), findsOneWidget);
+    await tester.tap(find.text('편집'));
+    await tester.pumpAndSettle();
+    expect(find.text('완료'), findsOneWidget);
+    await tester.tap(find.text('완료'));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pumpAndSettle();
+    expect(store.load('default', true).tiles.map((t) => t.kind),
+        ['clock', 'agenda', 'timer']);
+    expect(find.text('편집'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('existing saved board is preserved on upgrade without the onboarding flag', (tester) async {
     final prefs = await openBoard(tester, {'board_true': '[]'});
     expect(find.text('어떤 대시보드로 시작할까요?'), findsNothing);
