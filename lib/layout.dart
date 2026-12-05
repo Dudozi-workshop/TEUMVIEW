@@ -28,9 +28,9 @@ class Board {
     if (kind == 'deskStart') {
       return wide
           ? Board(40, 20, const [
-              Tile('preset_clock', 'clock', 1, 1, 20, 17),
-              Tile('preset_agenda', 'agenda', 22, 1, 17, 9),
-              Tile('preset_timer', 'timer', 22, 11, 17, 7),
+              Tile('preset_clock', 'clock', 1, 1, 20, 16),
+              Tile('preset_agenda', 'agenda', 22, 1, 17, 8),
+              Tile('preset_timer', 'timer', 22, 10, 17, 7),
             ], desk: true)
           : Board(20, 40, const [
               Tile('preset_clock', 'clock', 1, 4, 18, 12),

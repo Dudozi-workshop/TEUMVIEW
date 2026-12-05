@@ -66,7 +66,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
       ],
     );
     return LayoutBuilder(builder: (context, size) {
-      if (studio && size.maxHeight >= 100 && size.maxWidth >= 163) {
+      if (studio && size.maxHeight >= 98 && size.maxWidth >= 163) {
         final accent = theme.brightness == Brightness.dark
             ? const Color(0xffb8dcc6) : const Color(0xff315b45);
         return ListView(padding: const EdgeInsets.symmetric(horizontal: 5), children: [
@@ -78,7 +78,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
             if (!widget.editing) SizedBox.square(dimension: 48, child: menu()),
           ]),
           Divider(height: 1, color: colors.onSurface.withAlpha(36)),
-          const SizedBox(height: 9),
+          SizedBox(height: size.maxHeight >= 109 ? 9 : 0),
           if (error != null) Text(error!, style: theme.textTheme.bodySmall),
           if (events.isEmpty)
             if (!widget.editing && (!connected || !selected))
@@ -127,7 +127,10 @@ class _AgendaPanelState extends State<AgendaPanel> {
         if (error != null) Text(error!, style: theme.textTheme.bodySmall),
         if (events.isEmpty)
           Align(alignment: Alignment.centerLeft, child: !widget.editing && (!connected || !selected)
-              ? TextButton(onPressed: openSettings, child: Text(emptyText))
+              ? TextButton(onPressed: openSettings,
+                  style: studio ? TextButton.styleFrom(foregroundColor: theme.brightness == Brightness.dark
+                    ? const Color(0xffb8dcc6) : const Color(0xff315b45)) : null,
+                  child: Text(emptyText))
               : Text(emptyText, style: theme.textTheme.bodyMedium))
         else for (var i = 0; i < events.length; i++)
           Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(

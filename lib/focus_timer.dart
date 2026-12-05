@@ -76,7 +76,8 @@ class FocusFace extends StatelessWidget {
       final compact = space.maxHeight < 100 || space.maxWidth < 100;
       final studio = design == 'studio';
       final deck = design == 'deck';
-      if (studio && space.maxHeight >= 98 && space.maxWidth >= 196 &&
+      final roomForTitle = space.maxHeight >= 98;
+      if (studio && space.maxHeight >= 66 && space.maxWidth >= 196 &&
           MediaQuery.textScalerOf(context).scale(14) <= 19) {
         final theme = Theme.of(context);
         final ink = theme.colorScheme.onSurface;
@@ -84,13 +85,13 @@ class FocusFace extends StatelessWidget {
             ? const Color(0xffb8dcc6) : const Color(0xff315b45);
         return Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
+            if (roomForTitle) Row(children: [
               Icon(Icons.timelapse_outlined, size: 16, color: accent),
               const SizedBox(width: 8),
               Expanded(child: Text('집중 타이머', maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelLarge)),
             ]),
-            const SizedBox(height: 3),
+            if (roomForTitle) const SizedBox(height: 3),
             Expanded(child: Row(children: [
               Expanded(child: Align(alignment: Alignment.centerLeft, child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -99,6 +100,7 @@ class FocusFace extends StatelessWidget {
               ))),
               if (save != null) ...[
                 IconButton(tooltip: '25분으로 초기화', onPressed: () => save!(''),
+                  constraints: const BoxConstraints.tightFor(width: 48, height: 48),
                   icon: Icon(Icons.replay, size: 20, color: ink.withAlpha(180))),
                 IconButton.filled(tooltip: running ? '일시정지' : '시작', onPressed: toggle,
                   style: IconButton.styleFrom(minimumSize: const Size.square(48),
@@ -106,7 +108,7 @@ class FocusFace extends StatelessWidget {
                   icon: Icon(running ? Icons.pause : Icons.play_arrow, size: 22)),
               ],
             ])),
-            const SizedBox(height: 6),
+            SizedBox(height: roomForTitle ? 6 : 4),
             ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(
               minHeight: 4, value: ratio, color: accent, backgroundColor: ink.withAlpha(38))),
             const SizedBox(height: 5),

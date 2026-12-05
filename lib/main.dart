@@ -384,6 +384,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final b=boards[wide]!;
     final wall=panelWall(store,active,b.desk);
     final current=b.tiles.where((t)=>t.id==selected).firstOrNull;
+    final starter = b.desk && active == 'default' &&
+        widget.prefs.getString('board_template_$active') == 'deskStart';
+    final footerInset = starter && wide && outer.maxHeight < 320 && !editing ? 14.0 : 0.0;
     return Stack(fit:StackFit.expand,children:[
       if(wall!=null&&panelPhoto==null&&!widget.blackout)Image.asset('assets/desk/$wall.jpg',fit:BoxFit.cover),
       Column(children:[if(editing) SingleChildScrollView(scrollDirection:Axis.horizontal,child:Material(color:Theme.of(context).colorScheme.surface,child:Row(children:[
@@ -408,7 +411,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         }).toList();
         commit(wide,Board(base.cols,base.rows,tiles,desk:base.desk));
       },icon:const Icon(Icons.restart_alt)),
-    ]))),Expanded(child:Padding(padding:EdgeInsets.fromLTRB(8+(widget.burnin&&!editing?now.minute%3*2.0:0),8,8,8+(widget.burnin&&!editing?now.minute%3*2.0:0)),child:LayoutBuilder(builder:(context,c){
+    ]))),Expanded(child:Padding(padding:EdgeInsets.fromLTRB(8+(widget.burnin&&!editing?now.minute%3*2.0:0),8,8,8+footerInset+(widget.burnin&&!editing?now.minute%3*2.0:0)),child:LayoutBuilder(builder:(context,c){
       final cw=c.maxWidth/b.cols,ch=c.maxHeight/b.rows;
       return GestureDetector(behavior:HitTestBehavior.opaque,
         onHorizontalDragStart:editing?null:(_)=>travel=0,
@@ -420,8 +423,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         if(editing&&preview!=null&&preview!.w>0&&preview!.h>0) Positioned(left:preview!.x*cw,top:preview!.y*ch,width:preview!.w*cw,height:preview!.h*ch,child:IgnorePointer(child:Container(decoration:BoxDecoration(color:(b.fits(preview!)?Colors.green:Colors.red).withAlpha(45),border:Border.all(color:b.fits(preview!)?Colors.green:Colors.red,width:2)))))
       ]));
     }))) ]),
-      if (!editing && !standby && b.desk && active == 'default' &&
-          widget.prefs.getString('board_template_$active') == 'deskStart')
+      if (!editing && !standby && starter)
         Positioned(
           left: 10,
           bottom: 4,
