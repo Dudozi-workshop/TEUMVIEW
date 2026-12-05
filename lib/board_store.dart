@@ -27,7 +27,7 @@ class BoardStore {
   String key(String id, bool wide) => id == 'default' ? 'board_$wide' : 'board_${id}_$wide';
   Board load(String id,bool wide) => Board.restore(prefs.getString(key(id,wide)),wide);
   static const templates = {'desk':'데스크','planner':'플래너','focus':'포커스','sleep':'수면'};
-  static const walls = {'desk':'sage','deskStart':'sage','planner':'paper','focus':'forest','sleep':'moon'};
+  static const walls = {'desk':'sage','deskStart':'dusk','planner':'paper','focus':'forest','sleep':'moon'};
   Future<void> initialize() async {
     if (prefs.getBool('intro_seen') == true) return;
     final pending = prefs.getBool('initializing_panels') == true;
@@ -52,9 +52,9 @@ class BoardStore {
     await prefs.setString('board_name_$id', templates[template == 'deskStart' ? 'desk' : template] ?? '새 패널');
     await prefs.setString('board_wall_$id',walls[template] ?? 'paper');
     if (template=='deskStart') {
-      await prefs.setString('content_style_${id}_preset_clock','{"design":"deck","color":4280036135,"opacity":100}');
-      await prefs.setString('content_style_${id}_preset_agenda','{"design":"today","color":4294438876,"opacity":100}');
-      await prefs.setString('content_style_${id}_preset_timer','{"design":"deck","color":4292077015,"opacity":100}');
+      await prefs.setString('content_style_${id}_preset_clock','{"design":"studio","color":4280695088,"opacity":100}');
+      await prefs.setString('content_style_${id}_preset_agenda','{"design":"studio","color":4280431403,"opacity":100}');
+      await prefs.setString('content_style_${id}_preset_timer','{"design":"studio","color":4280431403,"opacity":100}');
     }
     if (template=='focus') await prefs.setString('content_style_${id}_preset_tasks','{"design":"single"}');
   }

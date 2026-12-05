@@ -29,7 +29,8 @@ class _AgendaPanelState extends State<AgendaPanel> {
   }
   @override Widget build(BuildContext context) {
     final now=DateTime.now();
-    final todayOnly = widget.design == 'today';
+    final studio = widget.design == 'studio';
+    final todayOnly = studio || widget.design == 'today';
     final end = DateTime(now.year, now.month, now.day + (todayOnly ? 1 : 2));
     final events=service.cached(widget.prefs).where((e)=>e.start.isBefore(end)&&e.end.isAfter(now)).take(widget.design=='agenda'?6:1).toList();
     final connected=service.device(widget.prefs)||service.account!=null;
@@ -65,6 +66,46 @@ class _AgendaPanelState extends State<AgendaPanel> {
       ],
     );
     return LayoutBuilder(builder: (context, size) {
+      if (studio && size.maxHeight >= 100 && size.maxWidth >= 163) {
+        final accent = theme.brightness == Brightness.dark
+            ? const Color(0xffb8dcc6) : const Color(0xff315b45);
+        return ListView(padding: const EdgeInsets.symmetric(horizontal: 5), children: [
+          Row(children: [
+            Icon(Icons.calendar_today_outlined, size: 15, color: accent),
+            const SizedBox(width: 8),
+            Expanded(child: Text('오늘 일정', style: theme.textTheme.labelLarge)),
+            if (busy) const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+            if (!widget.editing) SizedBox.square(dimension: 48, child: menu()),
+          ]),
+          Divider(height: 1, color: colors.onSurface.withAlpha(36)),
+          const SizedBox(height: 9),
+          if (error != null) Text(error!, style: theme.textTheme.bodySmall),
+          if (events.isEmpty)
+            if (!widget.editing && (!connected || !selected))
+              Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                onPressed: openSettings,
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(emptyText),
+                style: TextButton.styleFrom(foregroundColor: accent, minimumSize: const Size(0,48)),
+              ))
+            else
+              Padding(padding: const EdgeInsets.only(top: 6), child: Text(emptyText)),
+          if (events.isNotEmpty)
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(margin: const EdgeInsets.only(top: 3), width: 3, height: 36,
+                decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2))),
+              const SizedBox(width: 10),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(timeLabel(events.first).split(' · ').last,
+                  style: theme.textTheme.labelLarge?.copyWith(color: accent)),
+                const SizedBox(height: 3),
+                Text(events.first.title, maxLines: widget.expanded ? null : 2,
+                  overflow: widget.expanded ? null : TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+              ])),
+            ]),
+        ]);
+      }
       if (!widget.expanded && (size.maxHeight < 88 || size.maxWidth < 146)) {
         final summary = Align(alignment: Alignment.centerLeft, child: Text(
           events.isEmpty ? emptyText : '${timeLabel(events.first)}  ${events.first.title}',

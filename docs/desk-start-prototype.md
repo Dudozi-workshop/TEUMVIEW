@@ -2,8 +2,8 @@
 Based on beta 2009 (7b029ac). New installs open the desk preset; existing saved layouts and the original desk preset stay unchanged.
 
 ## Visual direction
-Reference: [PhoneBox live demo](https://ersinkoc.github.io/phonebox/) for a strong focal clock, contrasting card surfaces and a different visual treatment per job. Keep TEUMVIEW's own wallpaper, layout and fonts. Do not copy PhoneBox assets or require a PC connection.
-- Large dark flip clock with date, warm agenda card, and sage focus card with a progress bar.
+Reference: [PhoneBox live demo](https://ersinkoc.github.io/phonebox/) for a strong focal clock and a different visual treatment per job. Keep TEUMVIEW's own wallpaper, layout and fonts. Do not copy PhoneBox assets or require a PC connection.
+- Unified dusk palette: two-tone flip leaves, agenda with a time/title hierarchy, and a focus card with a prominent start button and progress rail. New installs use this palette; previously saved board appearance is not rewritten.
 - Landscape: clock left, agenda and focus right. Portrait: stack, with the clock first.
 - Editing is reachable from an explicit button as well as long press. The two orientations retain independent layouts.
 - Agenda only includes today's ongoing and upcoming events; calendar connection remains optional. No new permissions.

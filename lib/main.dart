@@ -359,12 +359,18 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final style=readStyle(t,board.desk);
     final face=DashboardContent(key:ValueKey(t.id),tile:t,prefs:widget.prefs,now:now,editing:editing||standby,
       deskStyle:style,deskInk:style?.inkOn(backdrop(context,board.desk)));
+    final snugStarter = !wide && board.desk && style?.design == 'studio' &&
+        widget.prefs.getString('board_template_$active') == 'deskStart';
+    final offset = snugStarter && !editing ? switch(t.kind) {
+      'agenda' => 8.0, 'timer' => 4.0, _ => 0.0,
+    } : 0.0;
     return Positioned(key:ValueKey(t.id),left:t.x*cw,top:t.y*ch,width:t.w*cw,height:t.h*ch,
+      child:Padding(padding:EdgeInsets.only(top:offset),
       child:TileFrame(editing:editing,selected:selected==t.id,surface:style?.surface??widget.surface,
         radius:style!=null?16:widget.radius,content:style==null?face:Theme(data:ThemeData(brightness:style.inkOn(backdrop(context,board.desk)).computeLuminance()>.5?Brightness.dark:Brightness.light),child:face),
         select:()=>beginEdit(t.id),
         preview:(delta,edge)=>setState(()=>preview=delta==null?null:dragTile(t,delta,cw,ch,edge)),
-        commit:(delta,edge)=>commit(wide,boards[wide]!.put(dragTile(t,delta,cw,ch,edge)))));
+        commit:(delta,edge)=>commit(wide,boards[wide]!.put(dragTile(t,delta,cw,ch,edge))))));
   }
 
   @override
@@ -425,8 +431,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             label: const Text('편집'),
             style: TextButton.styleFrom(
               minimumSize: const Size(76, 48),
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
+              backgroundColor: wall == 'dusk' ? const Color(0xff22332b) : Theme.of(context).colorScheme.surface,
+              foregroundColor: wall == 'dusk' ? const Color(0xffd5e6d9) : Theme.of(context).colorScheme.onSurface,
             ),
           ),
         ),

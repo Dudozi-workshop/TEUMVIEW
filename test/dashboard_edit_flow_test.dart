@@ -40,7 +40,7 @@ void main() {
     expect(store.load('default', false).tiles.map((t) => t.kind),
         ['clock', 'agenda', 'timer']);
     expect(find.text('캘린더 연결'), findsOneWidget);
-    expect(find.text('TEUMVIEW  /  DESK'), findsOneWidget);
+    expect(find.text('TEUMVIEW'), findsOneWidget);
     expect(find.text('집중 타이머'), findsOneWidget);
     expect(find.text('편집'), findsOneWidget);
     await tester.tap(find.text('편집'));

@@ -13,6 +13,7 @@ import 'skin.dart';
 
 const standbyChannel = MethodChannel('com.dudozi.teumview/standby');
 const wallpapers = {
+  'dusk': ('더스크', Color(0xff14241e)),
   'sage': ('세이지', Color(0xffdce8d6)),
   'paper': ('페이퍼', Color(0xffeee7d6)),
   'forest': ('포레스트', Color(0xff243e35)),

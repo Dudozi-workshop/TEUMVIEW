@@ -33,9 +33,9 @@ class Board {
               Tile('preset_timer', 'timer', 22, 11, 17, 7),
             ], desk: true)
           : Board(20, 40, const [
-              Tile('preset_clock', 'clock', 1, 3, 18, 12),
-              Tile('preset_agenda', 'agenda', 1, 17, 18, 9),
-              Tile('preset_timer', 'timer', 1, 28, 18, 9),
+              Tile('preset_clock', 'clock', 1, 4, 18, 12),
+              Tile('preset_agenda', 'agenda', 1, 16, 18, 9),
+              Tile('preset_timer', 'timer', 1, 25, 18, 10),
             ], desk: true);
     }
     if (['planner','focus','sleep'].contains(kind)) {
