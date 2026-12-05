@@ -1,7 +1,33 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:teumview/board_store.dart';
+import 'package:teumview/layout.dart';
 void main(){
+ test('fresh start persists the desk starter; normal launch preserves edits',() async {
+   SharedPreferences.setMockInitialValues({});
+   final prefs = await SharedPreferences.getInstance();
+   final store = BoardStore(prefs);
+   await store.initialize();
+   expect(store.active, 'default');
+   for (final wide in [false, true]) {
+     final board = store.load('default', wide);
+     expect(board.tiles.map((tile) => tile.kind), ['clock', 'agenda', 'timer']);
+     expect(board.tiles.every(board.fits), isTrue);
+   }
+   final board = store.load('default', false);
+   final moved = board.put(board.tiles[1].change(x: 0))!;
+   await prefs.setString(store.key('default', false), moved.encode());
+   final reopened = BoardStore(prefs);
+   await reopened.initialize();
+   expect(reopened.load('default', false).encode(), moved.encode());
+ });
+ test('a pre-existing dashboard is not rewritten on startup',() async {
+   final original = Board.preset(false, 'desk').encode();
+   SharedPreferences.setMockInitialValues({'board_false': original});
+   final prefs = await SharedPreferences.getInstance();
+   await BoardStore(prefs).initialize();
+   expect(prefs.getString('board_false'), original);
+ });
  test('rename and delete preserve remaining board and reject last deletion',() async {
  SharedPreferences.setMockInitialValues({});final p=await SharedPreferences.getInstance();final s=BoardStore(p);
  await s.create();final id=s.active;await s.rename(id,'Desk');expect(s.name(id),'Desk');

@@ -74,6 +74,47 @@ class FocusFace extends StatelessWidget {
 
     return LayoutBuilder(builder: (context, space) {
       final compact = space.maxHeight < 100 || space.maxWidth < 100;
+      final studio = design == 'studio';
+      final deck = design == 'deck';
+      final roomForTitle = space.maxHeight >= 98;
+      if (studio && space.maxHeight >= 66 && space.maxWidth >= 196 &&
+          MediaQuery.textScalerOf(context).scale(14) <= 19) {
+        final theme = Theme.of(context);
+        final ink = theme.colorScheme.onSurface;
+        final accent = theme.brightness == Brightness.dark
+            ? const Color(0xffb8dcc6) : const Color(0xff315b45);
+        return Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (roomForTitle) Row(children: [
+              Icon(Icons.timelapse_outlined, size: 16, color: accent),
+              const SizedBox(width: 8),
+              Expanded(child: Text('집중 타이머', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge)),
+            ]),
+            if (roomForTitle) const SizedBox(height: 3),
+            Expanded(child: Row(children: [
+              Expanded(child: Align(alignment: Alignment.centerLeft, child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(time, style: TextStyle(color: ink, fontSize: 46, height: 1.05,
+                  fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
+              ))),
+              if (save != null) ...[
+                IconButton(tooltip: '25분으로 초기화', onPressed: () => save!(''),
+                  constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+                  icon: Icon(Icons.replay, size: 20, color: ink.withAlpha(180))),
+                IconButton.filled(tooltip: running ? '일시정지' : '시작', onPressed: toggle,
+                  style: IconButton.styleFrom(minimumSize: const Size.square(48),
+                    backgroundColor: accent, foregroundColor: theme.colorScheme.surface),
+                  icon: Icon(running ? Icons.pause : Icons.play_arrow, size: 22)),
+              ],
+            ])),
+            SizedBox(height: roomForTitle ? 6 : 4),
+            ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(
+              minHeight: 4, value: ratio, color: accent, backgroundColor: ink.withAlpha(38))),
+            const SizedBox(height: 5),
+          ],
+        ));
+      }
       final face = design == 'ring'
           ? Padding(
               padding: const EdgeInsets.all(3),
@@ -89,6 +130,12 @@ class FocusFace extends StatelessWidget {
                   ])))
           : digits;
       final body = Column(children: [
+        if (deck && !compact)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('집중 타이머',
+              style: Theme.of(context).textTheme.labelMedium),
+          ),
         Expanded(
             child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: space.maxWidth * .04),
@@ -96,10 +143,14 @@ class FocusFace extends StatelessWidget {
                     widthFactor: .92,
                     heightFactor: .86,
                     child: design == 'ring' ? Center(child: face) : face))),
-        if (design == 'track' && space.maxHeight >= 38)
+        if ((design == 'track' || deck || studio) && space.maxHeight >= 38)
           Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: LinearProgressIndicator(value: ratio)),
+              child: LinearProgressIndicator(
+                  value: ratio,
+                  color: deck ? const Color(0xff497461) : null,
+                  backgroundColor: deck ? const Color(0xffaecaba) : null,
+                )),
         if (save != null && !compact)
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             IconButton(

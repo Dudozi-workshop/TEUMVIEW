@@ -359,12 +359,18 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final style=readStyle(t,board.desk);
     final face=DashboardContent(key:ValueKey(t.id),tile:t,prefs:widget.prefs,now:now,editing:editing||standby,
       deskStyle:style,deskInk:style?.inkOn(backdrop(context,board.desk)));
+    final offset = DeskStarterGeometry.cardOffset(
+      starter: board.desk && active == 'default' &&
+          widget.prefs.getString('board_template_$active') == 'deskStart',
+      wide: wide, kind: t.kind, studio: style?.design == 'studio', editing: editing,
+    );
     return Positioned(key:ValueKey(t.id),left:t.x*cw,top:t.y*ch,width:t.w*cw,height:t.h*ch,
+      child:Padding(padding:EdgeInsets.only(top:offset),
       child:TileFrame(editing:editing,selected:selected==t.id,surface:style?.surface??widget.surface,
         radius:style!=null?16:widget.radius,content:style==null?face:Theme(data:ThemeData(brightness:style.inkOn(backdrop(context,board.desk)).computeLuminance()>.5?Brightness.dark:Brightness.light),child:face),
         select:()=>beginEdit(t.id),
         preview:(delta,edge)=>setState(()=>preview=delta==null?null:dragTile(t,delta,cw,ch,edge)),
-        commit:(delta,edge)=>commit(wide,boards[wide]!.put(dragTile(t,delta,cw,ch,edge)))));
+        commit:(delta,edge)=>commit(wide,boards[wide]!.put(dragTile(t,delta,cw,ch,edge))))));
   }
 
   @override
@@ -378,6 +384,12 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final b=boards[wide]!;
     final wall=panelWall(store,active,b.desk);
     final current=b.tiles.where((t)=>t.id==selected).firstOrNull;
+    final starter = b.desk && active == 'default' &&
+        widget.prefs.getString('board_template_$active') == 'deskStart';
+    final gridInsets = DeskStarterGeometry.gridInsets(
+      starter: starter, wide: wide, height: outer.maxHeight, editing: editing,
+      drift: widget.burnin && !editing ? now.minute % 3 * 2.0 : 0,
+    );
     return Stack(fit:StackFit.expand,children:[
       if(wall!=null&&panelPhoto==null&&!widget.blackout)Image.asset('assets/desk/$wall.jpg',fit:BoxFit.cover),
       Column(children:[if(editing) SingleChildScrollView(scrollDirection:Axis.horizontal,child:Material(color:Theme.of(context).colorScheme.surface,child:Row(children:[
@@ -402,7 +414,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         }).toList();
         commit(wide,Board(base.cols,base.rows,tiles,desk:base.desk));
       },icon:const Icon(Icons.restart_alt)),
-    ]))),Expanded(child:Padding(padding:EdgeInsets.fromLTRB(8+(widget.burnin&&!editing?now.minute%3*2.0:0),8,8,8+(widget.burnin&&!editing?now.minute%3*2.0:0)),child:LayoutBuilder(builder:(context,c){
+    ]))),Expanded(child:Padding(padding:gridInsets,child:LayoutBuilder(builder:(context,c){
       final cw=c.maxWidth/b.cols,ch=c.maxHeight/b.rows;
       return GestureDetector(behavior:HitTestBehavior.opaque,
         onHorizontalDragStart:editing?null:(_)=>travel=0,
@@ -414,6 +426,21 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         if(editing&&preview!=null&&preview!.w>0&&preview!.h>0) Positioned(left:preview!.x*cw,top:preview!.y*ch,width:preview!.w*cw,height:preview!.h*ch,child:IgnorePointer(child:Container(decoration:BoxDecoration(color:(b.fits(preview!)?Colors.green:Colors.red).withAlpha(45),border:Border.all(color:b.fits(preview!)?Colors.green:Colors.red,width:2)))))
       ]));
     }))) ]),
+      if (!editing && !standby && starter)
+        Positioned(
+          left: 10,
+          bottom: 4,
+          child: TextButton.icon(
+            onPressed: () => beginEdit(),
+            icon: const Icon(Icons.edit_outlined, size: 17),
+            label: const Text('편집'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(76, 48),
+              backgroundColor: wall == 'dusk' ? const Color(0xff22332b) : Theme.of(context).colorScheme.surface,
+              foregroundColor: wall == 'dusk' ? const Color(0xffd5e6d9) : Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ),
       if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:7,height:7,margin:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Colors.white:Colors.grey,boxShadow:const [BoxShadow(blurRadius:2)]))])))),
       if(standby)GestureDetector(behavior:HitTestBehavior.opaque,onTap:(){resetIdle();setState(()=>standby=false);},child:PanelDisplay(store:store,standby:true)),
     ]);

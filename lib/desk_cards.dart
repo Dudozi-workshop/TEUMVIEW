@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'weather.dart';
 
 const deskDesigns = {
-  'clock': {'light':'얇은 숫자','segment':'세그먼트 + 날짜','twelve':'열두 눈금','four':'네 눈금','flip':'플립 듀오','orbit':'오비트'},
+  'clock': {'light':'얇은 숫자','segment':'세그먼트 + 날짜','twelve':'열두 눈금','four':'네 눈금','flip':'플립 듀오','deck':'플립 + 날짜','studio':'데스크 플립','orbit':'오비트'},
   'notifications': {'icons':'앱 아이콘','preview':'아이콘 + 한 줄'},
   'weather': {'current':'현재 기온','range':'최저·최고','week':'주간 예보'},
   'battery': {'bar':'잔량 막대','ring':'원형 게이지','devices':'연결 기기'},
-  'agenda': {'next':'다음 일정','agenda':'일정 목록','countdown':'시작까지'},
+  'agenda': {'next':'다음 일정','today':'오늘 일정','studio':'데스크 일정','agenda':'일정 목록','countdown':'시작까지'},
   'tasks': {'list':'체크리스트','single':'한 가지 할 일','progress':'진행률'},
   'memo': {'note':'노트','line':'한 줄 메모'},
-  'timer': {'digits':'숫자','ring':'원형','track':'진행 막대'},
+  'timer': {'digits':'숫자','ring':'원형','track':'진행 막대','deck':'포커스 카드','studio':'데스크 타이머'},
   'calendar': {'month':'월간','week':'주간','day':'일간'},
 };
 const deskColors = [0xfffbfcf6,0xffc3d5bb,0xffbcdbe7,0xffefd0b1,0xff202e43];
@@ -66,12 +66,47 @@ class DeskFace extends StatelessWidget {
         label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일',17)]);
       case 'four': case 'twelve': case 'orbit':
         return Semantics(label:time,child:CustomPaint(size:const Size.square(172),painter:_Dial(now,style.design,ink)));
-      case 'flip':
+      case 'studio':
+        final dark = ink.computeLuminance() > .5;
+        final leafTop = dark ? const Color(0xff3c5246) : ink.withAlpha(28);
+        final leafBottom = dark ? const Color(0xff32473d) : ink.withAlpha(15);
+        Widget splitLeaf(String digits) => Container(
+          width: 104,
+          height: 112,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+              colors: [leafTop, leafTop, leafBottom, leafBottom], stops: const [0,.498,.502,1]),
+            border: Border.all(color: ink.withAlpha(23)),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: label(digits, 70, weight: FontWeight.w700),
+        );
+        return column([
+          line([Icon(Icons.schedule, color: ink.withAlpha(165), size: 12),
+            const SizedBox(width: 5), label('TEUMVIEW', 10, weight: FontWeight.w700)]),
+          const SizedBox(height: 10),
+          Semantics(label: time, excludeSemantics: true, child: line([
+            splitLeaf(hh), const SizedBox(width: 8), splitLeaf(mm),
+          ])),
+          const SizedBox(height: 12),
+          label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 14),
+        ]);
+      case 'flip': case 'deck':
         Widget leaf(String digits)=>Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),
           decoration:BoxDecoration(color:ink.withAlpha(21),borderRadius:BorderRadius.circular(10)),
           child:Stack(alignment:Alignment.center,children:[label(digits,72,weight:FontWeight.w700),
             Positioned(left:0,right:0,child:ColoredBox(color:ink.withAlpha(80),child:const SizedBox(height:1)))]));
-        return line([leaf(hh),const SizedBox(width:7),leaf(mm)]);
+        final deck = style.design == 'deck';
+        final face = line([leaf(hh), const SizedBox(width: 7), leaf(mm)]);
+        if (!deck) return face;
+        return column([
+          label('TEUMVIEW  /  DESK', 13, weight: FontWeight.w700),
+          const SizedBox(height: 15),
+          face,
+          const SizedBox(height: 15),
+          label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 16),
+        ]);
       default:return label(time,90,font:'DeskLight',weight:FontWeight.w300);
     }
   }

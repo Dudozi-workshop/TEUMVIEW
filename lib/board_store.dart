@@ -27,14 +27,14 @@ class BoardStore {
   String key(String id, bool wide) => id == 'default' ? 'board_$wide' : 'board_${id}_$wide';
   Board load(String id,bool wide) => Board.restore(prefs.getString(key(id,wide)),wide);
   static const templates = {'desk':'데스크','planner':'플래너','focus':'포커스','sleep':'수면'};
-  static const walls = {'desk':'sage','planner':'paper','focus':'forest','sleep':'moon'};
+  static const walls = {'desk':'sage','deskStart':'dusk','planner':'paper','focus':'forest','sleep':'moon'};
   Future<void> initialize() async {
     if (prefs.getBool('intro_seen') == true) return;
     final pending = prefs.getBool('initializing_panels') == true;
     final existing = prefs.getKeys().any((k) => k.startsWith('board_') || k.startsWith('content_') || k == 'dashboard_ids');
     if (pending || !existing) {
       await prefs.setBool('initializing_panels', true);
-      for (final entry in {'default':'desk','planner':'planner','focus':'focus'}.entries) {
+      for (final entry in {'default':'deskStart','planner':'planner','focus':'focus'}.entries) {
         await _writeTemplate(entry.key, entry.value);
       }
       await prefs.setStringList('dashboard_ids', ['default','planner','focus']);
@@ -49,8 +49,13 @@ class BoardStore {
       await prefs.setString(key(id,wide),Board(base.cols,base.rows,tiles,desk:base.desk).encode());
     }
     await prefs.setString('board_template_$id',template);
-    await prefs.setString('board_name_$id', templates[template] ?? '새 패널');
+    await prefs.setString('board_name_$id', templates[template == 'deskStart' ? 'desk' : template] ?? '새 패널');
     await prefs.setString('board_wall_$id',walls[template] ?? 'paper');
+    if (template=='deskStart') {
+      await prefs.setString('content_style_${id}_preset_clock','{"design":"studio","color":4280695088,"opacity":100}');
+      await prefs.setString('content_style_${id}_preset_agenda','{"design":"studio","color":4280431403,"opacity":100}');
+      await prefs.setString('content_style_${id}_preset_timer','{"design":"studio","color":4280431403,"opacity":100}');
+    }
     if (template=='focus') await prefs.setString('content_style_${id}_preset_tasks','{"design":"single"}');
   }
   Future<void> create({String template='desk', String? copy}) async {

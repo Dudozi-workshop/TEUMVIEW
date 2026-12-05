@@ -25,6 +25,19 @@ class Board {
   }
   static Board defaults(bool wide)=>wide?Board(8,4,const [Tile('clock','clock',0,0,5,4),Tile('date','date',5,0,3,2)]):Board(4,8,const [Tile('clock','clock',0,0,4,4),Tile('date','date',0,4,4,2)]);
   static Board preset(bool wide, String kind) {
+    if (kind == 'deskStart') {
+      return wide
+          ? Board(40, 20, const [
+              Tile('preset_clock', 'clock', 1, 1, 20, 16),
+              Tile('preset_agenda', 'agenda', 22, 1, 17, 8),
+              Tile('preset_timer', 'timer', 22, 10, 17, 7),
+            ], desk: true)
+          : Board(20, 40, const [
+              Tile('preset_clock', 'clock', 1, 4, 18, 12),
+              Tile('preset_agenda', 'agenda', 1, 16, 18, 9),
+              Tile('preset_timer', 'timer', 1, 25, 18, 10),
+            ], desk: true);
+    }
     if (['planner','focus','sleep'].contains(kind)) {
       final entries = switch (kind) {
         'planner' => ['agenda','tasks','memo'],
