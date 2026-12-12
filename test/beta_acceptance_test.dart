@@ -164,6 +164,7 @@ void main() {
     await store.initialize();
     final Tile memo = store.load('planner', true).tiles.firstWhere((t) => t.kind == 'memo');
     await prefs.setString('content_${memo.id}', '개인 메모');
+    await store.saveStacks('planner', store.loadStacks('planner').copyWith(firstIndex: 1));
     bool failed = false;
     messenger.setMockMethodCallHandler(standbyChannel, (call) async {
       if (failed) throw PlatformException(code: 'unknown');
@@ -179,7 +180,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(find.text('개인 메모'), findsNothing);
-    expect(find.byIcon(Icons.lock_outline), findsNWidgets(3));
+    expect(find.byIcon(Icons.lock_outline), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

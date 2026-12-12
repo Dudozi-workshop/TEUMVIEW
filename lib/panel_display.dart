@@ -9,7 +9,8 @@ import 'board_store.dart';
 import 'panel_appearance.dart';
 import 'dashboard_content.dart';
 import 'desk_cards.dart';
-import 'tile_frame.dart';
+import 'layout.dart';
+import 'panel_stack.dart';
 
 const standbyChannel = MethodChannel('com.dudozi.teumview/standby');
 /// Stored wallpaper ids. Sage/paper/forest/moon are legacy panel-set
@@ -102,13 +103,6 @@ class _PanelDisplayState extends State<PanelDisplay> {
         builder: (context, c) {
           final wide = c.maxWidth > c.maxHeight;
           final b = store.load(id, wide);
-          final starter = b.desk && id == 'default' &&
-              store.prefs.getString('board_template_$id') == 'deskStart';
-          final grid = DeskStarterGeometry.gridInsets(
-            starter: starter, wide: wide, height: c.maxHeight,
-          );
-          final cw = (c.maxWidth - grid.horizontal).clamp(0.0, double.infinity) / b.cols;
-          final ch = (c.maxHeight - grid.vertical).clamp(0.0, double.infinity) / b.rows;
           final photo = redact
               ? null
               : store.prefs.getString('board_photo_$id') ??
@@ -132,96 +126,44 @@ class _PanelDisplayState extends State<PanelDisplay> {
                 if (photo != null) const ColoredBox(color: Color(0x55000000)),
                 if (photo == null && wall != null)
                   Image.asset('assets/desk/$wall.jpg', fit: BoxFit.cover),
-                for (final t in b.tiles)
-                  Positioned(
-                    left: grid.left + t.x * cw,
-                    top: grid.top + t.y * ch,
-                    width: t.w * cw,
-                    height: t.h * ch,
-                    child: Builder(
-                      builder: (context) {
-                        final supported = deskDesigns.containsKey(t.kind);
-                        final raw = store.prefs.getString(
-                          'content_style_${t.id}',
-                        );
-                        final style = widget.cardId == t.id
-                            ? widget.cardStyle
-                            : supported &&
-                                    (b.desk ||
-                                        raw != null ||
-                                        PanelAppearance(
-                                          store,
-                                          id,
-                                        ).saved.isNotEmpty)
-                                ? PanelAppearance(
-                                    store,
-                                    id,
-                                  ).face(t.id, t.kind)
-                                : null;
-                        final baseTheme = Theme.of(context);
-                        final ink = style?.inkFor(baseTheme.brightness,
-                            photo != null ? const Color(0xff505050) : bg);
-                        final theme = ink == null
-                            ? baseTheme
-                            : baseTheme.copyWith(
-                                brightness: ink.computeLuminance() > .5
-                                    ? Brightness.dark
-                                    : Brightness.light,
-                              );
-                        const margin = DeskStarterGeometry.frameMargin;
-                        final offset = DeskStarterGeometry.cardOffset(
-                          starter: starter, wide: wide, kind: t.kind,
-                          studio: style?.design == 'studio',
-                        );
-                        final inset = starter ? DeskStarterGeometry.contentInset(Size(
-                          (t.w * cw - 2 * margin).clamp(0.0, double.infinity).toDouble(),
-                          (t.h * ch - offset - 2 * margin).clamp(0.0, double.infinity).toDouble(),
-                        )) : 8.0;
-                        return Theme(
-                          data: theme,
-                          child: Container(
-                            margin: EdgeInsets.fromLTRB(margin, margin + offset, margin, margin),
-                            padding: EdgeInsets.all(inset),
-                            decoration: BoxDecoration(
-                              color:
-                                  style?.surfaceOn(baseTheme.brightness) ?? theme.colorScheme.surface,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: theme.colorScheme.onSurface.withAlpha(18),
-                              ),
+                PanelStackView(
+                  stacks: store.loadStacks(id),
+                  interactive: false,
+                  cardBuilder: (card) {
+                    final supported = deskDesigns.containsKey(card.kind);
+                    final raw = store.prefs.getString('content_style_${card.id}');
+                    final style = widget.cardId == card.id
+                        ? widget.cardStyle
+                        : supported && (b.desk || raw != null ||
+                                PanelAppearance(store, id).saved.isNotEmpty)
+                            ? PanelAppearance(store, id).face(card.id, card.kind)
+                            : null;
+                    final baseTheme = Theme.of(context);
+                    final ink = style?.inkFor(baseTheme.brightness,
+                        photo != null ? const Color(0xff505050) : bg);
+                    final theme = ink == null
+                        ? baseTheme
+                        : baseTheme.copyWith(
+                            brightness: ink.computeLuminance() > .5
+                                ? Brightness.dark
+                                : Brightness.light);
+                    const privateKinds = ['agenda','tasks','memo','photo','music','contact','favorite','notifications','dday'];
+                    return Theme(
+                      data: theme,
+                      child: redact && privateKinds.contains(card.kind)
+                          ? const Center(child: Icon(Icons.lock_outline, semanticLabel: '잠금 중 숨김'))
+                          : DashboardContent(
+                              key: ValueKey(card.id),
+                              tile: Tile(card.id, card.kind, 0, 0, 1, 1),
+                              prefs: store.prefs,
+                              now: now,
+                              editing: true,
+                              deskStyle: style,
+                              deskInk: ink,
                             ),
-                            child: redact &&
-                                    [
-                                      'agenda',
-                                      'tasks',
-                                      'memo',
-                                      'photo',
-                                      'music',
-                                      'contact',
-                                      'favorite',
-                                      'notifications',
-                                      'dday',
-                                    ].contains(t.kind)
-                                ? const Center(
-                                    child: Icon(
-                                      Icons.lock_outline,
-                                      semanticLabel: '잠금 중 숨김',
-                                    ),
-                                  )
-                                : DashboardContent(
-                                    key: ValueKey(t.id),
-                                    tile: t,
-                                    prefs: store.prefs,
-                                    now: now,
-                                    editing: true,
-                                    deskStyle: style,
-                                    deskInk: ink,
-                                  ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+                    );
+                  },
+                ),
               ],
             ),
           );

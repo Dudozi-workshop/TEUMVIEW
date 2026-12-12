@@ -94,16 +94,18 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   // ---- live preview -------------------------------------------------------
 
-  Widget _previewCard(SkinStyle style, {required Widget child, double radius = 14}) {
+  Widget _previewCard(SkinStyle style, {required Widget child}) {
     final dark = style.brightness == Brightness.dark;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
+      // 2026-12-13: no card backgrounds, spacing and hairlines only.
       decoration: BoxDecoration(
-        color: style.surface,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(
-          color: (dark ? Colors.white : const Color(0xff14181f)).withValues(alpha: dark ? .07 : .06),
+        border: Border(
+          top: BorderSide(
+            color: (dark ? Colors.white : const Color(0xff14181f))
+                .withValues(alpha: dark ? .12 : .10),
+          ),
         ),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),

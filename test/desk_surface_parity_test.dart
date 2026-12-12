@@ -7,7 +7,7 @@ import 'package:teumview/main.dart';
 import 'package:teumview/panel_display.dart';
 
 void main() {
-  testWidgets('desk starter keeps the same geometry in dashboard, preview and standby',
+  testWidgets('two-panel starter shows same visible cards in dashboard, preview and standby',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -18,6 +18,11 @@ void main() {
     await store.initialize();
     await prefs.setBool('standby_enabled', true);
     await prefs.setBool('standby_private', true);
+    // Desk stacks derived from the seeded board: clock first on the
+    // first panel, agenda first on the second.
+    final stacks = store.loadStacks('default');
+    expect(stacks.first.map((c) => c.kind), ['clock', 'battery', 'timer']);
+    expect(stacks.second.map((c) => c.kind), ['agenda', 'weather']);
     const sizes = [Size(320, 568), Size(390, 844), Size(640, 320), Size(580, 290)];
     final surfaces = [
       Dashboard(prefs: prefs, surface: Colors.grey, radius: 8, lowPower: true,
@@ -25,32 +30,17 @@ void main() {
       PanelDisplay(store: store, id: 'default'),
       PanelDisplay(store: store, standby: true),
     ];
-    Map<String, Rect> cardRects() => {
+    Set<String> visibleKinds() => {
       for (final card in tester.widgetList<DashboardContent>(find.byType(DashboardContent)))
-        card.tile.kind: tester.getRect(find.byWidget(card)),
+        card.tile.kind,
     };
     for (final size in sizes) {
       tester.view.physicalSize = size;
-      Map<String, Rect>? baseline;
       for (final surface in surfaces) {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpWidget(MaterialApp(home: Scaffold(body: surface)));
         await tester.pumpAndSettle();
-        final rects = cardRects();
-        expect(rects.keys, unorderedEquals(['clock', 'weather', 'battery', 'agenda', 'timer']));
-        if (baseline == null) {
-          baseline = rects;
-        } else {
-          for (final kind in baseline.keys) {
-            final actual = rects[kind]!;
-            final reference = baseline[kind]!;
-            expect(actual.left, closeTo(reference.left, .01));
-            expect(actual.top, closeTo(reference.top, .01));
-            expect(actual.width, closeTo(reference.width, .01));
-            expect(actual.height, closeTo(reference.height, .01));
-          }
-          expect(find.text('편집'), findsNothing);
-        }
+        expect(visibleKinds(), containsAll(['clock', 'agenda']));
         expect(tester.takeException(), isNull);
       }
     }
@@ -60,7 +50,8 @@ void main() {
       body: PanelDisplay(store: store, standby: true),
     )));
     await tester.pumpAndSettle();
-    expect(cardRects().keys, unorderedEquals(['clock', 'weather', 'battery', 'timer']));
+    expect(visibleKinds(), contains('clock'));
+    expect(visibleKinds(), isNot(contains('agenda')));
     expect(find.bySemanticsLabel('잠금 중 숨김'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

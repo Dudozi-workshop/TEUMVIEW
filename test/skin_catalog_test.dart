@@ -10,10 +10,10 @@ void main() {
   test('light skin has light brightness', () {
     expect(SkinStyle.resolve('light').theme().brightness, Brightness.light);
   });
-  test('confirmed tokens: navy-black dark, amber point, shared radius', () {
+  test('confirmed tokens: pure black dark, amber point, shared radius', () {
     final dark = SkinStyle.resolve('dark');
-    expect(dark.background, const Color(0xff070b12));
-    expect(dark.surface, const Color(0xff11161f));
+    expect(dark.background, Colors.black);
+    expect(dark.surface, Colors.black);
     expect(dark.accent, const Color(0xffe8a33d));
     expect(SkinStyle.resolve('light').radius, dark.radius);
     expect(dark.theme().colorScheme.primary, dark.accent);

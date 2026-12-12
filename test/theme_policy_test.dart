@@ -14,7 +14,7 @@ void main() {
     }
   });
   test('all accent themes are free and amber is the default', () {
-    expect(AccentTheme.values.map((a) => a.id), ['amber', 'mint', 'midnight_blue']);
+    expect(AccentTheme.values.map((a) => a.id), ['amber', 'mint', 'midnight_blue', 'coral', 'violet', 'white']);
     expect(AccentTheme.fromStored(null, legacySkin: null), AccentTheme.amber);
     expect(SkinStyle.resolve('dark').accent, AccentTheme.amber.color);
   });

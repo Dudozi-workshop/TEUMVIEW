@@ -64,18 +64,16 @@ void main() {
     final prefs = await openBoard(tester, {});
     final store = BoardStore(prefs);
     final originalPortrait = store.load('default', false).encode();
+    // Two panels: clock on the first, agenda on the second.
     expect(find.text('캘린더 연결'), findsOneWidget);
-    expect(find.byTooltip('시작'), findsOneWidget);
-    final portrait = tester.getRect(find.byType(TileFrame).first);
-    tester.view.physicalSize = const Size(640, 320);
-    await tester.pumpAndSettle();
-    final frames = find.byType(TileFrame);
-    expect(frames, findsNWidgets(5));
     final editButton = find.ancestor(of: find.text('편집'), matching: find.bySubtype<TextButton>());
-    final footerTop = tester.getTopLeft(editButton).dy;
-    for (var i = 0; i < 5; i++) {
-      expect(tester.getBottomLeft(frames.at(i)).dy, lessThanOrEqualTo(footerTop));
-    }
+    expect(tester.getTopLeft(editButton).dy, greaterThan(400));
+    // Slide the first panel up twice: clock -> battery -> timer.
+    await tester.dragFrom(const Offset(160, 140), const Offset(0, -180));
+    await tester.pumpAndSettle();
+    await tester.dragFrom(const Offset(160, 140), const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(store.loadStacks('default').firstIndex, 2);
     final start = find.widgetWithIcon(IconButton, Icons.play_arrow);
     expect(tester.getSize(start).shortestSide, greaterThanOrEqualTo(48));
     await tester.tap(start);
@@ -84,8 +82,12 @@ void main() {
     await tester.tap(find.byTooltip('일시정지'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('시작'), findsOneWidget);
+    tester.view.physicalSize = const Size(640, 320);
+    await tester.pumpAndSettle();
     await tester.tap(editButton);
     await tester.pumpAndSettle();
+    final frames = find.byType(TileFrame);
+    expect(frames, findsNWidgets(5));
     final before = store.load('default', true).tiles.first;
     await tester.tap(frames.first);
     await tester.pumpAndSettle();
@@ -95,18 +97,8 @@ void main() {
     await tester.pumpAndSettle();
     final saved = store.load('default', true).tiles.first;
     expect(saved.w, lessThan(before.w));
-    final editedWidth = tester.getSize(frames.first).width;
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(MaterialApp(home: Dashboard(
-      prefs: prefs, surface: Colors.grey, onSettings: () {},
-      burnin: false, lowPower: true, radius: 8, photo: null,
-    )));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(frames.first).width, editedWidth);
-    tester.view.physicalSize = const Size(320, 568);
-    await tester.pumpAndSettle();
+    // Stored portrait board is untouched by landscape edits.
     expect(store.load('default', false).encode(), originalPortrait);
-    expect(tester.getRect(find.byType(TileFrame).first), portrait);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

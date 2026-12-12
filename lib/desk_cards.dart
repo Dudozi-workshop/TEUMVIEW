@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'weather.dart';
 
 const deskDesigns = {
-  'clock': {'light':'얇은 디지털','flipAmber':'앰버 플립','flipWhite':'흰 플립 · 민트','flip':'플립 듀오','deck':'플립 + 날짜','studio':'데스크 플립','segment':'세그먼트 + 날짜','twelve':'열두 눈금','four':'네 눈금','orbit':'오비트'},
+  'clock': {'light':'얇은 디지털','bold':'굵은 디지털','dot':'도트 픽셀','flipAmber':'앰버 플립','flipWhite':'흰 플립 · 민트','flip':'플립 듀오','deck':'플립 + 날짜','studio':'데스크 플립','segment':'세그먼트 + 날짜','twelve':'열두 눈금','four':'네 눈금','orbit':'오비트'},
   'notifications': {'icons':'앱 아이콘','preview':'아이콘 + 한 줄'},
   'weather': {'current':'현재 기온','range':'최저·최고','week':'주간 예보'},
   'battery': {'bar':'잔량 막대','ring':'원형 게이지','devices':'연결 기기'},
@@ -30,9 +30,10 @@ class DeskStyle {
   /// The confirmed card face: navy card with white ink in dark mode,
   /// white card with dark ink in light mode, same layout either way.
   /// Custom colors chosen by the user are kept as-is.
-  Color surfaceOn(Brightness brightness) => isDefaultSurface && brightness == Brightness.light
-      ? Colors.white.withAlpha((255*opacity/100).round())
-      : surface;
+  /// Default face has no card background (2026-12-13): spacing and
+  /// hairlines only. Custom colors chosen by the user are kept.
+  Color surfaceOn(Brightness brightness) =>
+      isDefaultSurface ? Colors.transparent : surface;
   Color inkFor(Brightness brightness, Color background) => isDefaultSurface
       ? (brightness == Brightness.light ? const Color(0xff14181f) : Colors.white)
       : inkOn(background);
@@ -154,6 +155,23 @@ class DeskFace extends StatelessWidget {
           const SizedBox(height: 15),
           mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 15),
         ]);
+      case 'bold':
+        return column([
+          Semantics(label: time, excludeSemantics: true, child: RichText(text: TextSpan(children: [
+            TextSpan(text: hh, style: TextStyle(fontSize: 104, height: 1.05, fontWeight: FontWeight.w700, color: ink, fontFeatures: const [FontFeature.tabularFigures()])),
+            TextSpan(text: ':', style: TextStyle(fontSize: 104, height: 1.05, fontWeight: FontWeight.w700, color: accent)),
+            TextSpan(text: mm, style: TextStyle(fontSize: 104, height: 1.05, fontWeight: FontWeight.w700, color: ink, fontFeatures: const [FontFeature.tabularFigures()])),
+          ]))),
+          const SizedBox(height: 6),
+          mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 15),
+        ]);
+      case 'dot':
+        return column([
+          Semantics(label: time, excludeSemantics: true,
+            child: CustomPaint(size: const Size(300, 96), painter: _DotDigits(time, ink, accent))),
+          const SizedBox(height: 10),
+          mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 15),
+        ]);
       default:
         // Confirmed base face: thin white digits, accent colon, date below.
         return column([
@@ -244,4 +262,49 @@ class _Dial extends CustomPainter {
     canvas.drawCircle(center,3.5,pen);
   }
   @override bool shouldRepaint(_Dial old)=>old.time.hour!=time.hour||old.time.minute!=time.minute||old.design!=design||old.ink!=ink;
+}
+
+/// Dot-matrix digits (5x7) for the pixel face; the colon dots take the
+/// point color, everything else stays ink on black.
+class _DotDigits extends CustomPainter {
+  const _DotDigits(this.time, this.ink, this.accent);
+  final String time;
+  final Color ink, accent;
+  static const _glyphs = {
+    '0': ['01110','10001','10011','10101','11001','10001','01110'],
+    '1': ['00100','01100','00100','00100','00100','00100','01110'],
+    '2': ['01110','10001','00001','00010','00100','01000','11111'],
+    '3': ['11111','00010','00100','00010','00001','10001','01110'],
+    '4': ['00010','00110','01010','10010','11111','00010','00010'],
+    '5': ['11111','10000','11110','00001','00001','10001','01110'],
+    '6': ['00110','01000','10000','11110','10001','10001','01110'],
+    '7': ['11111','00001','00010','00100','01000','01000','01000'],
+    '8': ['01110','10001','10001','01110','10001','10001','01110'],
+    '9': ['01110','10001','10001','01111','00001','00010','01100'],
+    ':': ['00000','00100','00100','00000','00100','00100','00000'],
+  };
+  @override
+  void paint(Canvas canvas, Size size) {
+    final chars = time.split('');
+    final cols = chars.length * 6 - 1;
+    final cell = size.width / cols;
+    final dot = cell * .34;
+    final top = (size.height - cell * 7) / 2;
+    final pen = Paint()..style = PaintingStyle.fill;
+    for (var i = 0; i < chars.length; i++) {
+      final glyph = _glyphs[chars[i]]!;
+      pen.color = chars[i] == ':' ? accent : ink;
+      for (var r = 0; r < 7; r++) {
+        for (var c = 0; c < 5; c++) {
+          if (glyph[r][c] == '1') {
+            canvas.drawCircle(
+              Offset((i * 6 + c + .5) * cell, top + (r + .5) * cell), dot, pen);
+          }
+        }
+      }
+    }
+  }
+  @override
+  bool shouldRepaint(_DotDigits old) =>
+      old.time != time || old.ink != ink || old.accent != accent;
 }

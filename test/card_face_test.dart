@@ -21,8 +21,8 @@ void main() {
 
   test('default card surface adapts between dark and light', () {
     const style = DeskStyle('light', deskDefaultSurface, 100);
-    expect(style.surfaceOn(Brightness.dark), const Color(0xff11161f));
-    expect(style.surfaceOn(Brightness.light), Colors.white);
+    expect(style.surfaceOn(Brightness.dark), Colors.transparent);
+    expect(style.surfaceOn(Brightness.light), Colors.transparent);
     expect(style.inkFor(Brightness.dark, Colors.black), Colors.white);
     expect(style.inkFor(Brightness.light, Colors.white),
         const Color(0xff14181f));

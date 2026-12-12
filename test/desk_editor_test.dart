@@ -47,6 +47,8 @@ void main(){
     final tile=BoardStore(prefs).load('default',true).tiles.last;
     final other=BoardStore(prefs).load('default',false);
     expect(other.tiles.last.id,tile.id);
+    await tester.drag(find.byKey(const ValueKey('panel_stack_0')), const Offset(0, -400));
+    await tester.pumpAndSettle();
     await tester.longPress(find.byKey(ValueKey(tile.id)).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('카드 꾸미기'));

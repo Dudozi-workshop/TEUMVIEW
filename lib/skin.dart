@@ -32,7 +32,10 @@ enum SkinMode {
 enum AccentTheme {
   amber('amber', '앰버', Color(0xffe8a33d)),
   mint('mint', '민트', Color(0xff5fd3b3)),
-  midnightBlue('midnight_blue', '미드나이트 블루', Color(0xff8da9e6));
+  midnightBlue('midnight_blue', '미드나이트 블루', Color(0xff8da9e6)),
+  coral('coral', '코랄', Color(0xffff7a66)),
+  violet('violet', '바이올렛', Color(0xffb49ae0)),
+  white('white', '화이트', Color(0xfff2f2f2));
 
   const AccentTheme(this.id, this.label, this.color);
   final String id, label;
@@ -60,12 +63,13 @@ class SkinStyle {
   final Brightness brightness;
   final double radius, cardOpacity;
 
-  /// Confirmed design tokens: dark navy-black base, minimal dark cards,
-  /// amber point. Light keeps the same layout and radius.
+  /// Confirmed 2026-12-13 tokens: pure black base, no card backgrounds
+  /// (spacing and hairlines only), point color as an option. Light
+  /// keeps the same layout on white.
   static const catalog = [
-    SkinStyle('dark', '다크', Color(0xff070b12), Color(0xff11161f), Brightness.dark),
-    SkinStyle('light', '라이트', Color(0xfff6f7f9), Color(0xffffffff), Brightness.light),
-    SkinStyle('oled', 'OLED', Colors.black, Color(0xff0a0e14), Brightness.dark),
+    SkinStyle('dark', '다크', Colors.black, Colors.black, Brightness.dark),
+    SkinStyle('light', '라이트', Color(0xffffffff), Color(0xffffffff), Brightness.light),
+    SkinStyle('oled', 'OLED', Colors.black, Colors.black, Brightness.dark),
   ];
 
   /// Resolves any stored skin id, including the retired premium ids, to a
@@ -196,8 +200,9 @@ class SkinPreview extends StatelessWidget {
     final ink = style.brightness == Brightness.dark ? Colors.white : Colors.black87;
     Widget tile(Widget child) => Container(
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: style.surface.withValues(alpha: style.cardOpacity),
-        borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: ink.withValues(alpha: 0.14))),
       child: child,
     );
     return Container(width: 112, height: 64, padding: const EdgeInsets.all(5),

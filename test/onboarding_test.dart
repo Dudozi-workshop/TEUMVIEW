@@ -88,7 +88,7 @@ void main() {
     expect(previewLabel(), contains('가로 거치'));
     expect(previewLabel(), contains('앰버 포인트'));
     expect(previewLabel(), contains('다크 모드'));
-    expect(previewBackground(), const Color(0xff070b12));
+    expect(previewBackground(), Colors.black);
     final landscapeSize = tester.getSize(preview());
 
     // Template choice swaps the preview arrangement right away.
@@ -127,7 +127,7 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, '라이트'));
     await tester.pumpAndSettle();
     expect(previewLabel(), contains('라이트 모드'));
-    expect(previewBackground(), const Color(0xfff6f7f9));
+    expect(previewBackground(), Colors.white);
 
     await tester.ensureVisible(find.byType(SwitchListTile));
     await tester.pumpAndSettle();

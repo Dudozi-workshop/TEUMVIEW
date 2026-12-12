@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'layout.dart';
+import 'panel_stack.dart';
 import 'timer_cards.dart';
 
 class BoardStore {
@@ -27,6 +28,14 @@ class BoardStore {
   }
   String key(String id, bool wide) => id == 'default' ? 'board_$wide' : 'board_${id}_$wide';
   Board load(String id,bool wide) => Board.restore(prefs.getString(key(id,wide)),wide);
+  /// 2-panel stacks for a dashboard. Stored stacks win; otherwise they
+  /// are derived from the existing wide board so upgrades keep every
+  /// card (and its content/style ids) without rewriting stored boards.
+  PanelStacks loadStacks(String id) =>
+      PanelStacks.decode(prefs.getString('panel_stacks_$id')) ??
+      PanelStacks.fromBoard(load(id,true),wide:true);
+  Future<void> saveStacks(String id,PanelStacks stacks) =>
+      prefs.setString('panel_stacks_$id',stacks.encode());
   static const templates = {'desk':'데스크','planner':'플래너','focus':'포커스','sleep':'수면'};
   // New panels use the confirmed navy/black (or light) theme background,
   // not a wallpaper. Stored walls on existing panels are preserved.
@@ -59,6 +68,7 @@ class BoardStore {
     await prefs.setString('board_template_$id',template);
     await prefs.setString('board_name_$id', templates[template == 'deskStart' ? 'desk' : template] ?? '새 패널');
     await prefs.setString('board_wall_$id',walls[template] ?? 'none');
+    await saveStacks(id,PanelStacks.fromBoard(load(id,true),wide:true));
     // Confirmed faces for newly seeded panels only.
     const navy = 4279309855; // 0xff11161f card surface
     Future<void> style(String tile, String design) => prefs.setString(
@@ -116,6 +126,11 @@ class BoardStore {
         if(inputs is Map) data['inputs']={for(final e in inputs.entries) '${id}_${e.key}':e.value};
         await prefs.setString('board_set_$id',jsonEncode(data));
       }
+      final stacks=loadStacks(copy);
+      PanelCard remap(PanelCard c)=>PanelCard('${id}_${c.id}',c.kind);
+      await saveStacks(id,stacks.copyWith(
+        first:[for(final c in stacks.first) remap(c)],
+        second:[for(final c in stacks.second) remap(c)]));
       await prefs.setString('board_name_$id','${name(copy)} 복사본');
     }
     await prefs.setStringList('dashboard_ids',[...existingIds,id]);
@@ -142,15 +157,15 @@ class BoardStore {
     if(active==id) await select(remaining.first);
     if(!await prefs.setStringList('dashboard_ids',remaining)) throw StateError('Save failed');
     for(final wide in [false,true]) {await prefs.remove(key(id,wide));}
-    for(final prefix in ['board_name_','board_template_','board_wall_','board_set_','board_photo_']) {await prefs.remove('$prefix$id');}
+    for(final prefix in ['board_name_','board_template_','board_wall_','board_set_','board_photo_','panel_stacks_']) {await prefs.remove('$prefix$id');}
     for(final key in ['standby_day','standby_night']) {
       if(prefs.getString(key)==id || (id=='default' && key=='standby_day' && !prefs.containsKey(key))) await prefs.setString(key,'');
     }
   }
-  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private'].contains(k)||k.startsWith('board_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','theme_mode','accent_theme','dock_orientation','onboarding_template','night','awake','brightness','low_power','burnin','custom_skin'].contains(k);
+  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private'].contains(k)||k.startsWith('board_')||k.startsWith('panel_stacks_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','theme_mode','accent_theme','dock_orientation','onboarding_template','night','awake','brightness','low_power','burnin','custom_skin'].contains(k);
   String export({bool includePersonal=false}) {
     final settings=<String,dynamic>{};
-    final visibleTiles={for(final id in ids) for(final wide in [false,true]) for(final t in load(id,wide).tiles) t.id};
+    final visibleTiles={for(final id in ids) ...{for(final wide in [false,true]) for(final t in load(id,wide).tiles) t.id, for(final c in [...loadStacks(id).first,...loadStacks(id).second]) c.id}};
     for(final k in prefs.getKeys().where(allowed)) {
       if(k.startsWith('board_photo_') && !includePersonal)continue;
       if(k.startsWith('content_') && !k.startsWith('content_style_') &&

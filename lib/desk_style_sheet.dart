@@ -18,7 +18,7 @@ class _DeskStyleSheetState extends State<DeskStyleSheet>{
   @override Widget build(BuildContext context){
     final options=deskDesigns[widget.kind]!;
     final groups=widget.kind=='clock'?{
-      '디지털':['light','segment'],
+      '디지털':['light','bold','segment'],'픽셀':['dot'],
       '플립':['flipAmber','flipWhite','flip','deck','studio'],
       '아날로그':['twelve','four'],'그래픽':['orbit']
     }:{widget.kind=='calendar'?'보기':'디자인':options.keys.toList()};
@@ -35,7 +35,7 @@ class _DeskStyleSheetState extends State<DeskStyleSheet>{
           selected:style.design==id,onSelected:(_)=>change(design:id))])],
       const SizedBox(height:12),const Text('배경색'),
       Wrap(spacing:4,children:[for(final (i,color) in deskColors.indexed)
-        IconButton(tooltip:const ['네이비 카드','흰 카드','짙은 네이비','앰버','민트'][i],onPressed:()=>change(color:color),
+        IconButton(tooltip:const ['배경 없음','흰 카드','짙은 네이비','앰버','민트'][i],onPressed:()=>change(color:color),
           icon:CircleAvatar(backgroundColor:Color(color),child:style.rgb==color?Icon(Icons.check,
             color:Color(color).computeLuminance()>.32?Colors.black:Colors.white):null)),
         SizedBox(width:115,child:TextFormField(key:ValueKey(style.rgb),initialValue:style.rgb.toRadixString(16).substring(2).toUpperCase(),

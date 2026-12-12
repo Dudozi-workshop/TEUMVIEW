@@ -105,6 +105,7 @@ void main() {
     await s.initialize();
     final memo = s.load('planner', true).tiles.firstWhere((t) => t.kind == 'memo');
     await s.prefs.setString('content_${memo.id}', '비공개 일정 제목');
+    await s.saveStacks('planner', s.loadStacks('planner').copyWith(firstIndex: 1));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -114,7 +115,7 @@ void main() {
     );
     await tester.pump();
     expect(find.text('비공개 일정 제목'), findsNothing);
-    expect(find.byIcon(Icons.lock_outline), findsNWidgets(3));
+    expect(find.byIcon(Icons.lock_outline), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox.shrink());
   });
   test('focus countdown can pause and resume across restarts', () {

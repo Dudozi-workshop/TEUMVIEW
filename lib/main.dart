@@ -12,6 +12,7 @@ import 'skin.dart';
 export 'skin.dart' show Skin, SkinMode, AccentTheme;
 import 'layout.dart';
 import 'panel_display.dart';
+import 'panel_stack.dart';
 import 'panel_appearance.dart';
 import 'focus_timer.dart';
 import 'timer_cards.dart';
@@ -186,7 +187,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   late final store=BoardStore(widget.prefs);
   late String active=store.active;
   late final boards=<bool,Board>{for(final wide in [false,true]) wide:store.load(active,wide)};
-  Future<void> switchBoard(String id) async {await store.select(id);if(!mounted)return;setState((){active=id;selected=null;preview=null;for(final wide in [false,true]){boards[wide]=store.load(id,wide);undo[wide]!.clear();redo[wide]!.clear();}initialLayouts..clear()..addAll(boards);originalStyles.clear();});}
+  late PanelStacks stacks=store.loadStacks(active);
+  Future<void> switchBoard(String id) async {await store.select(id);if(!mounted)return;setState((){active=id;stacks=store.loadStacks(id);selected=null;preview=null;for(final wide in [false,true]){boards[wide]=store.load(id,wide);undo[wide]!.clear();redo[wide]!.clear();}initialLayouts..clear()..addAll(boards);originalStyles.clear();});}
   Future<void> renameBoard() async {
     String value=store.name(active);
     final result=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('대시보드 이름 변경'),content:TextFormField(initialValue:value,maxLength:40,onChanged:(v)=>value=v),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,value),child:const Text('저장'))]));
@@ -392,6 +394,38 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     setState((){});
     if(!ok)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('카드 디자인을 저장하지 못했어요.')));
   }
+  void saveStacks(PanelStacks value){setState(()=>stacks=value);store.saveStacks(active,value);}
+  Future<void> editStacks()async{
+    await showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,
+      builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>FractionallySizedBox(heightFactor:.92,
+        child:PanelStackEditor(stacks:stacks,labels:widgetLabels,
+          onChanged:(value){saveStacks(value);update((){});},
+          onAdd:(panel)async{
+            final kind=await showModalBottomSheet<String>(context:ctx,isScrollControlled:true,builder:(_)=>const WidgetPicker());
+            if(kind==null)return null;
+            final id=DateTime.now().microsecondsSinceEpoch.toString();
+            // Keep a grid tile too so legacy editing/backup see the card.
+            for(final wide in [false,true]){
+              final b=boards[wide]!;
+              outer:
+              for(var y=0;y<b.rows;y++){for(var x=0;x<b.cols;x++){
+                final next=b.put(Tile(id,kind,x,y,b.desk?8:2,b.desk?5:2));
+                if(next!=null){boards[wide]=next;widget.prefs.setString(store.key(active,wide),next.encode());break outer;}
+              }}
+            }
+            return PanelCard(id,kind);
+          }))));
+    if(mounted)setState((){});
+  }
+  Widget stackCard(PanelCard card){
+    final tile=Tile(card.id,card.kind,0,0,1,1);
+    final style=deskDesigns.containsKey(card.kind)?PanelAppearance(store,active).face(card.id,card.kind):null;
+    final brightness=Theme.of(context).brightness;
+    final ink=style?.inkFor(brightness,backdrop(context,true));
+    final face=DashboardContent(key:ValueKey(card.id),tile:tile,prefs:widget.prefs,now:now,editing:false,deskStyle:style,deskInk:ink);
+    final themed=style==null?face:Theme(data:Theme.of(context).copyWith(brightness:(ink?.computeLuminance()??0)>.5?Brightness.dark:Brightness.light),child:face);
+    return GestureDetector(onLongPress:()=>beginEdit(card.id),child:themed);
+  }
   Widget frame(Tile t,Board board,bool wide,double cw,double ch){
     final style=readStyle(t,board.desk);
     final brightness=Theme.of(context).brightness;
@@ -432,6 +466,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       if(wall!=null&&panelPhoto==null&&!widget.blackout)Image.asset('assets/desk/$wall.jpg',fit:BoxFit.cover),
       Column(children:[if(editing) SingleChildScrollView(scrollDirection:Axis.horizontal,child:Material(color:Theme.of(context).colorScheme.surface,child:Row(children:[
       TextButton(onPressed:finishEditing,child:const Text('완료')),
+      TextButton.icon(onPressed:editStacks,icon:const Icon(Icons.view_column_outlined,size:18),label:const Text('패널 구성')),
       IconButton(onPressed:cancelEdit,tooltip:'편집 취소',icon:const Icon(Icons.close)),
       if(current!=null&&deskDesigns.containsKey(current.kind))IconButton(tooltip:'카드 꾸미기',onPressed:()=>customize(current,b.desk),icon:const Icon(Icons.palette_outlined)),
       if(current!=null)IconButton(tooltip:'위젯 삭제',onPressed:()=>commit(wide,b.remove(current.id)),icon:const Icon(Icons.delete_outline)),
@@ -451,7 +486,15 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         }).toList();
         commit(wide,Board(base.cols,base.rows,tiles,desk:base.desk));
       },icon:const Icon(Icons.restart_alt)),
-    ]))),Expanded(child:Padding(padding:gridInsets,child:LayoutBuilder(builder:(context,c){
+    ]))),Expanded(child:!editing?GestureDetector(behavior:HitTestBehavior.opaque,
+        onHorizontalDragStart:(_)=>travel=0,
+        onHorizontalDragUpdate:(d)=>travel+=d.delta.dx,
+        onHorizontalDragEnd:(d){final v=d.primaryVelocity??0;if(travel.abs()>44 || v.abs()>320)swipe((travel.abs()>44?travel:v)<0?1:-1);},
+        onLongPress:()=>beginEdit(),
+        child:Padding(padding:const EdgeInsets.only(bottom:52),child:PanelStackView(stacks:stacks,cardBuilder:stackCard,
+          drift:widget.burnin?now.minute%3*2.0:0,
+          onIndexChanged:(panel,index)=>saveStacks(stacks.withIndex(panel,index)))))
+      :Padding(padding:gridInsets,child:LayoutBuilder(builder:(context,c){
       final cw=c.maxWidth/b.cols,ch=c.maxHeight/b.rows;
       return GestureDetector(behavior:HitTestBehavior.opaque,
         onHorizontalDragStart:editing?null:(_)=>travel=0,
@@ -490,7 +533,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ])),
       ])),
     ]),
-      if (!editing && !standby && starter)
+      if (!editing && !standby)
         Positioned(
           left: 10,
           bottom: 4,
