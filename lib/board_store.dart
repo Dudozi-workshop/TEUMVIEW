@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'layout.dart';
+import 'timer_cards.dart';
 
 class BoardStore {
   BoardStore(this.prefs);
@@ -97,7 +98,8 @@ class BoardStore {
           if(copied.add(t.id)) {
             for(final prefix in ['content_','content_style_']) {
               final value=prefs.getString('$prefix${t.id}');
-              if(value!=null && (prefix=='content_style_' || t.kind!='timer')) await prefs.setString('$prefix$tid',value);
+              final copiedValue = prefix=='content_style_' ? value : copiedTimerContent(t.kind,value);
+              if(copiedValue!=null) await prefs.setString('$prefix$tid',copiedValue);
             }
           }
         }

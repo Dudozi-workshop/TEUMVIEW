@@ -124,11 +124,24 @@ class _MusicCardState extends State<MusicCard> with WidgetsBindingObserver {
     final status = snapshot['status'];
     final playing = snapshot['playing'] == true;
     final title = snapshot['title'];
-    Widget control(String action, String label, IconData icon) => IconButton(
-      tooltip: label,
-      icon: Icon(icon),
-      onPressed: snapshot[action] == true ? () => command(action) : null,
-    );
+    Widget control(String action, String label, IconData icon) =>
+        action == 'toggle'
+            ? IconButton.filled(
+                tooltip: label,
+                style: IconButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.surface,
+                ),
+                icon: Icon(icon),
+                onPressed:
+                    snapshot[action] == true ? () => command(action) : null,
+              )
+            : IconButton(
+                tooltip: label,
+                icon: Icon(icon),
+                onPressed:
+                    snapshot[action] == true ? () => command(action) : null,
+              );
     final message = !widget.active
         ? '음악'
         : !android
@@ -161,19 +174,43 @@ class _MusicCardState extends State<MusicCard> with WidgetsBindingObserver {
             width: box.maxWidth.clamp(156.0, 420.0).toDouble(),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Theme.of(context).colorScheme.primary),
+                  ),
+                  const SizedBox(width: 7),
+                  Icon(Icons.music_note_outlined,
+                      size: 15,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 5),
+                  Text('음악',
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
+                ]),
+                const SizedBox(height: 10),
                 Text(
                   title is String && title.isNotEmpty ? title : '재생 정보 없음',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w300),
                 ),
                 if (snapshot['artist'] is String)
                   Text(
                     snapshot['artist'],
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
+                const SizedBox(height: 6),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

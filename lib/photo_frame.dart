@@ -168,17 +168,50 @@ class _PhotoFrameState extends State<PhotoFrame> {
       label: '사진 액자',
       child: InkWell(
         onTap: widget.editing || busy ? null : options,
-        child: SizedBox.expand(
-          child: path == null
-              ? const Center(child: FittedBox(child: Text('갤러리에서 사진 선택')))
-              : Image.file(
-                  File(path),
-                  fit: BoxFit.contain,
-                  cacheWidth: 1280,
-                  errorBuilder: (_, __, ___) => const Center(
-                    child: FittedBox(child: Text('사진을 다시 선택해 주세요')),
-                  ),
-                ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox.expand(
+            child: path == null
+                ? Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.image_outlined,
+                            size: 28,
+                            color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(height: 8),
+                        const Text('갤러리에서 사진 선택'),
+                      ]),
+                    ),
+                  )
+                : Stack(fit: StackFit.expand, children: [
+                    Image.file(
+                      File(path),
+                      fit: BoxFit.cover,
+                      cacheWidth: 1280,
+                      errorBuilder: (_, __, ___) => const Center(
+                        child: FittedBox(
+                            child: Text('사진을 다시 선택해 주세요')),
+                      ),
+                    ),
+                    if (album.length > 1)
+                      Positioned(
+                        left: 8,
+                        bottom: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withAlpha(140),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text('${album.length}장',
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 12)),
+                        ),
+                      ),
+                  ]),
+          ),
         ),
       ),
     );

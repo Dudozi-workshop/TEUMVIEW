@@ -66,21 +66,67 @@ class WorldClock extends StatelessWidget {
               );
               if (context.mounted && city != null) await save(city);
             },
-      child: Center(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      child: LayoutBuilder(
+        builder: (context, space) {
+          final theme = Theme.of(context);
+          final compact = space.maxWidth < 170 || space.maxHeight < 110;
+          final digit = TextStyle(
+            fontFamily: 'DeskLight',
+            fontWeight: FontWeight.w300,
+            fontSize: 64,
+            height: 1.05,
+            color: theme.colorScheme.onSurface,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(clockCities[id]!),
-              Text(
-                '${two(time.hour)}:${two(time.minute)}',
-                style: Theme.of(context).textTheme.headlineLarge,
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: theme.colorScheme.primary),
+                ),
+                const SizedBox(width: 7),
+                const Icon(Icons.public, size: 15),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(clockCities[id]!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant)),
+                ),
+              ]),
+              Expanded(
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: two(time.hour), style: digit),
+                        TextSpan(
+                            text: ':',
+                            style: digit.copyWith(
+                                color: theme.colorScheme.primary)),
+                        TextSpan(text: two(time.minute), style: digit),
+                      ]),
+                      maxLines: 1,
+                    ),
+                  ),
+                ),
               ),
-              Text('${time.month}월 ${time.day}일 · ${time.timeZoneName}'),
+              if (!compact)
+                Text('${time.month}월 ${time.day}일 · ${time.timeZoneName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant)),
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }

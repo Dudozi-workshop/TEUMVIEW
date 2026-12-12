@@ -15,6 +15,7 @@ import 'layout.dart';
 import 'panel_display.dart';
 import 'panel_appearance.dart';
 import 'focus_timer.dart';
+import 'timer_cards.dart';
 import 'desk_cards.dart';
 import 'desk_style_sheet.dart';
 import 'tile_frame.dart';
@@ -251,9 +252,14 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
       final next = DateTime.now();
       final minutes=int.tryParse(widget.prefs.getString('standby_idle')??'5')??5;
-      final running=boards.values.expand((b)=>b.tiles).where((t)=>t.kind=='timer').any((t){
-        final clock=FocusClock(widget.prefs.getString('content_${t.id}')??'');
-        return clock.end>next.millisecondsSinceEpoch;
+      final running=boards.values.expand((b)=>b.tiles).any((t){
+        final raw=widget.prefs.getString('content_${t.id}')??'';
+        return switch(t.kind){
+          'timer'=>FocusClock(raw).end>next.millisecondsSinceEpoch,
+          'quickTimer'=>QuickTimerState.parse(raw).end>next.millisecondsSinceEpoch,
+          'stopwatch'=>StopwatchState.parse(raw).running,
+          _=>false,
+        };
       });
       if(!foreground || editing || running || ModalRoute.of(context)?.isCurrent!=true)resetIdle();
       if(minutes>0 && next.difference(touched).inMinutes>=minutes && widget.prefs.getBool('standby_enabled')==true){
@@ -339,7 +345,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         final next = b.put(copy);
         if (next != null) {
           for (final prefix in ['content_', 'content_style_']) {
-            final value = widget.prefs.getString('$prefix${tile.id}');
+            final raw = widget.prefs.getString('$prefix${tile.id}');
+            final value = prefix == 'content_style_'
+                ? raw
+                : copiedTimerContent(tile.kind, raw);
             if (value != null) widget.prefs.setString('$prefix$id', value);
           }
           commit(wide, next);
@@ -518,13 +527,13 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
 class WidgetPicker extends StatelessWidget {
   const WidgetPicker({super.key});
   static const icons = <String, IconData>{
-    'timer': Icons.timer_outlined, 'clock': Icons.schedule, 'date': Icons.today, 'weather': Icons.wb_sunny_outlined,
+    'timer': Icons.timer_outlined, 'quickTimer': Icons.hourglass_bottom, 'stopwatch': Icons.timer_outlined, 'clock': Icons.schedule, 'date': Icons.today, 'weather': Icons.wb_sunny_outlined,
     'calendar': Icons.calendar_month, 'agenda': Icons.event_note, 'tasks': Icons.checklist,
     'memo': Icons.notes, 'battery': Icons.battery_full, 'dday': Icons.flag_outlined,
     'photo': Icons.image_outlined, 'music':Icons.music_note_outlined, 'favorite':Icons.apps,'contact':Icons.contact_phone_outlined,'notifications':Icons.notifications_outlined,'worldClock':Icons.public,
   };
   static const samples = <String, String>{
-    'timer':'25:00','clock':'09:41', 'date':'11월 26일', 'weather':'18° · 맑음',
+    'timer':'25:00','quickTimer':'3분 · 5분 · 10분','stopwatch':'00:00.00','clock':'09:41', 'date':'11월 26일', 'weather':'18° · 맑음',
     'calendar':'월 화 수 목 금', 'agenda':'09:00 일정', 'tasks':'할 일 2/4',
     'memo':'오늘의 메모', 'battery':'85%', 'dday':'D-7', 'photo':'갤러리 사진', 'music':'현재 재생 중','favorite':'앱 바로가기','contact':'연락처','notifications':'최근 알림','worldClock':'London',
   };

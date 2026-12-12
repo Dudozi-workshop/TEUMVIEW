@@ -198,8 +198,32 @@ class _ShortcutCardState extends State<ShortcutCard> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    icon,
-                    Text(_android ? '$label' : 'Android에서 사용 가능'),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withAlpha(28),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withAlpha(70)),
+                      ),
+                      child: icon,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(_android ? '$label' : 'Android에서 사용 가능',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall),
+                    Text(widget.contact ? '연락처' : '즐겨찾기 앱',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -370,10 +394,43 @@ class _NotificationCardState extends State<NotificationCard>
         ),
       );
     }
+    final header = Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Theme.of(context).colorScheme.primary),
+        ),
+        const SizedBox(width: 7),
+        Icon(Icons.notifications_outlined,
+            size: 15, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        const SizedBox(width: 5),
+        Text('알림 모음',
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text('${rows.length}',
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.surface,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600)),
+        ),
+      ]),
+    );
     if (widget.preview)
       return ListView(
         padding: EdgeInsets.zero,
         children: [
+          header,
           for (final row in rows)
             ListTile(
               dense: true,
@@ -397,15 +454,21 @@ class _NotificationCardState extends State<NotificationCard>
       for (final row in rows) row['app'] as String: row['label'] as String,
     };
     return SingleChildScrollView(
-      child: Wrap(
-        spacing: 5,
-        runSpacing: 5,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final e in apps.entries)
-            Tooltip(
-              message: e.value,
-              child: Semantics(label: e.value, child: _AppIcon(e.key)),
-            ),
+          header,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+        children: [
+            for (final e in apps.entries)
+              Tooltip(
+                message: e.value,
+                child: Semantics(label: e.value, child: _AppIcon(e.key)),
+              ),
+            ],
+          ),
         ],
       ),
     );

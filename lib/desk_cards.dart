@@ -12,6 +12,8 @@ const deskDesigns = {
   'tasks': {'list':'체크리스트','single':'한 가지 할 일','progress':'진행률'},
   'memo': {'note':'노트','line':'한 줄 메모'},
   'timer': {'ring':'원형 링','digits':'얇은 숫자','flip':'플립','track':'진행 막대','deck':'포커스 카드','studio':'데스크 타이머'},
+  'quickTimer': {'chips':'프리셋 버튼','digits':'얇은 숫자'},
+  'stopwatch': {'laps':'랩 목록','digits':'얇은 숫자'},
   'calendar': {'month':'월간','week':'주간','day':'일간'},
 };
 /// Card surfaces offered in the style sheet. First entry is the confirmed

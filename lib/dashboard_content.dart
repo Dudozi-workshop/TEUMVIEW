@@ -10,12 +10,13 @@ import 'phone_cards.dart';
 import 'world_clock.dart';
 import 'layout.dart';
 import 'focus_timer.dart';
+import 'timer_cards.dart';
 import 'reading_card.dart';
 import 'weather.dart';
 import 'desk_cards.dart';
 import 'calendar_widgets.dart';
 
-const widgetLabels = {'timer':'집중 타이머','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진 액자','music':'음악','favorite':'즐겨찾기 앱','contact':'연락처','notifications':'알림 모음','worldClock':'세계시계'};
+const widgetLabels = {'timer':'집중 타이머','quickTimer':'빠른 타이머','stopwatch':'스톱워치','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진 액자','music':'음악','favorite':'즐겨찾기 앱','contact':'연락처','notifications':'알림 모음','worldClock':'세계시계'};
 class DashboardContent extends StatefulWidget {
   const DashboardContent({super.key,required this.tile,required this.prefs,required this.now,required this.editing,this.deskStyle,this.deskInk});
   final DeskStyle? deskStyle; final Color? deskInk;
@@ -337,6 +338,8 @@ class _ContentState extends State<DashboardContent> {
         value: reading == null ? state : '${reading.temperature.round()}°',
         detail: detail, onTap: widget.editing ? null : weatherOptions);
     case 'timer':return FocusFace(clock:FocusClock(saved),now:now,design:style?.design??'digits',save:widget.editing?null:save);
+    case 'quickTimer':return QuickTimerFace(state:QuickTimerState.parse(saved),now:now,design:style?.design??'chips',save:widget.editing?null:save);
+    case 'stopwatch':return StopwatchFace(state:StopwatchState.parse(saved),design:style?.design??'laps',save:widget.editing?null:save);
     case 'agenda':return AgendaPanel(prefs:widget.prefs,editing:widget.editing,design:style?.design??'agenda');
     case 'calendar':final first=DateTime(now.year,now.month,1);final count=DateTime(now.year,now.month+1,0).day;return panel('${now.year}년 ${now.month}월',[for(var row=0;row<(count+first.weekday-1+6)~/7;row++) Row(children:[for(var col=0;col<7;col++) Expanded(child:Builder(builder:(_){final day=row*7+col-first.weekday+2;return Center(child:Text(day<1||day>count?'':'$day',style:TextStyle(fontSize:12,color:day==now.day?Theme.of(context).colorScheme.primary:null,fontWeight:day==now.day?FontWeight.w600:FontWeight.w300)));}))])]);
     case 'memo':return notesCard(false,style?.design);
