@@ -73,19 +73,22 @@ class DeskFace extends StatelessWidget {
   final VoidCallback? onWeatherTap;
   Widget label(String value,double size,{FontWeight weight=FontWeight.w500,String? font}) =>
       Text(value,maxLines:1,softWrap:false,style:TextStyle(fontSize:size,color:ink,fontFamily:font,fontWeight:weight,height:1.1));
+  /// Secondary information stays small and muted so the numerals lead.
+  Widget mutedLabel(String value,double size,{FontWeight weight=FontWeight.w500}) =>
+      Text(value,maxLines:1,softWrap:false,style:TextStyle(fontSize:size,color:ink.withValues(alpha:.55),fontWeight:weight,height:1.25));
   Widget line(List<Widget> items)=>Row(mainAxisSize:MainAxisSize.min,children:items);
   Widget column(List<Widget> items)=>Column(mainAxisSize:MainAxisSize.min,children:items);
   Widget get clock {
     final hh=_two(now.hour),mm=_two(now.minute),time='$hh:$mm';
     switch(style.design){
       case 'segment':return column([label(time,68,font:'DeskSegment'),const SizedBox(height:12),
-        label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일',17)]);
+        mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일',16)]);
       case 'four': case 'twelve': case 'orbit':
         return Semantics(label:time,child:CustomPaint(size:const Size.square(172),painter:_Dial(now,style.design,ink)));
       case 'studio':
         final dark = ink.computeLuminance() > .5;
-        final leafTop = dark ? const Color(0xff3c5246) : ink.withAlpha(28);
-        final leafBottom = dark ? const Color(0xff32473d) : ink.withAlpha(15);
+        final leafTop = dark ? const Color(0xff161d28) : ink.withAlpha(20);
+        final leafBottom = dark ? const Color(0xff10161f) : ink.withAlpha(12);
         Widget splitLeaf(String digits) => Container(
           width: 104,
           height: 112,
@@ -96,17 +99,17 @@ class DeskFace extends StatelessWidget {
             border: Border.all(color: ink.withAlpha(23)),
             borderRadius: BorderRadius.circular(13),
           ),
-          child: label(digits, 70, weight: FontWeight.w700),
+          child: label(digits, 70, weight: FontWeight.w400),
         );
         return column([
           line([Icon(Icons.schedule, color: ink.withAlpha(165), size: 12),
-            const SizedBox(width: 5), label('TEUMVIEW', 10, weight: FontWeight.w700)]),
+            const SizedBox(width: 5), mutedLabel('TEUMVIEW', 10, weight: FontWeight.w600)]),
           const SizedBox(height: 10),
           Semantics(label: time, excludeSemantics: true, child: line([
             splitLeaf(hh), const SizedBox(width: 8), splitLeaf(mm),
           ])),
           const SizedBox(height: 12),
-          label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 14),
+          mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 14),
         ]);
       case 'flipAmber': case 'flipWhite':
         final amber = style.design == 'flipAmber';
@@ -123,7 +126,7 @@ class DeskFace extends StatelessWidget {
             borderRadius: BorderRadius.circular(13),
           ),
           child: Text(digits, maxLines: 1, style: TextStyle(fontSize: 70, height: 1.1,
-            fontWeight: FontWeight.w600, color: digit,
+            fontWeight: FontWeight.w400, color: digit,
             fontFeatures: const [FontFeature.tabularFigures()])),
         );
         return column([
@@ -134,33 +137,33 @@ class DeskFace extends StatelessWidget {
             flipLeaf(mm),
           ])),
           const SizedBox(height: 12),
-          label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 14),
+          mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 14),
         ]);
       case 'flip': case 'deck':
         Widget leaf(String digits)=>Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),
           decoration:BoxDecoration(color:ink.withAlpha(21),borderRadius:BorderRadius.circular(10)),
-          child:Stack(alignment:Alignment.center,children:[label(digits,72,weight:FontWeight.w700),
+          child:Stack(alignment:Alignment.center,children:[label(digits,72,weight:FontWeight.w400),
             Positioned(left:0,right:0,child:ColoredBox(color:ink.withAlpha(80),child:const SizedBox(height:1)))]));
         final deck = style.design == 'deck';
         final face = line([leaf(hh), const SizedBox(width: 7), leaf(mm)]);
         if (!deck) return face;
         return column([
-          label('TEUMVIEW  /  DESK', 13, weight: FontWeight.w700),
+          mutedLabel('TEUMVIEW  /  DESK', 12, weight: FontWeight.w600),
           const SizedBox(height: 15),
           face,
           const SizedBox(height: 15),
-          label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 16),
+          mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 15),
         ]);
       default:
         // Confirmed base face: thin white digits, accent colon, date below.
         return column([
           Semantics(label: time, excludeSemantics: true, child: RichText(text: TextSpan(children: [
-            TextSpan(text: hh, style: TextStyle(fontSize: 90, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: ink)),
-            TextSpan(text: ':', style: TextStyle(fontSize: 90, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: accent)),
-            TextSpan(text: mm, style: TextStyle(fontSize: 90, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: ink)),
+            TextSpan(text: hh, style: TextStyle(fontSize: 104, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: ink)),
+            TextSpan(text: ':', style: TextStyle(fontSize: 104, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: accent)),
+            TextSpan(text: mm, style: TextStyle(fontSize: 104, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: ink)),
           ]))),
           const SizedBox(height: 6),
-          label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 16),
+          mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 15),
         ]);
     }
   }
@@ -174,8 +177,8 @@ class DeskFace extends StatelessWidget {
     Widget cell(String text,{bool current=false})=>SizedBox(width:37,height:26,
       child:Center(child:Container(alignment:Alignment.center,width:25,height:25,
         decoration:current?BoxDecoration(shape:BoxShape.circle,color:accent):null,
-        child:Text(text,style:TextStyle(fontSize:15,height:1,color:current?Colors.white:ink)))));
-    return column([label(month?'${now.year}년 ${now.month}월':'${first.month}월 ${first.day}일 주간',21),
+        child:Text(text,style:TextStyle(fontSize:15,height:1,fontWeight:current?FontWeight.w600:FontWeight.w300,color:current?Colors.white:ink)))));
+    return column([mutedLabel(month?'${now.year}년 ${now.month}월':'${first.month}월 ${first.day}일 주간',15,weight:FontWeight.w600),
       const SizedBox(height:8),line([for(final w in _days)cell(w)]),
       for(int r=0;r<rows;r++)line([for(int i=0;i<7;i++)Builder(builder:(_){
         final day=month?r*7+i-offset+1:DateTime(first.year,first.month,first.day+i).day;
@@ -192,15 +195,15 @@ class DeskFace extends StatelessWidget {
     String temp(double? v)=>v==null?'—':'${v.round()}°';
     if(style.design=='week'){
       if(v.days.isEmpty) return label('예보 없음',18);
-      return column([label('주간 예보',20),const SizedBox(height:6),
+      return column([mutedLabel('주간 예보',14,weight:FontWeight.w600),const SizedBox(height:8),
         line([for(final day in v.days) Padding(padding:const EdgeInsets.symmetric(horizontal:4),
-          child:column([label(_days[day.date.weekday%7],17),label(describeWeather(day.code),13),
-            label(temp(day.high),18,weight:FontWeight.w700),label(temp(day.low),16)]))]),
-        if(weatherDetail!=null)label(weatherDetail!,14)]);
+          child:column([mutedLabel(_days[day.date.weekday%7],14,weight:FontWeight.w600),mutedLabel(describeWeather(day.code),12),
+            label(temp(day.high),18,weight:FontWeight.w600),mutedLabel(temp(day.low),15)]))]),
+        if(weatherDetail!=null)mutedLabel(weatherDetail!,13)]);
     }
-    return column([line([Icon(icon,color:accent,size:48),const SizedBox(width:14),label(temp(v.temperature),62,font:'DeskLight')]),
-      if(style.design=='range')label('↓ ${temp(v.low)}     ↑ ${temp(v.high)}',20),
-      if(weatherDetail!=null)label(weatherDetail!,14)]);
+    return column([line([Icon(icon,color:accent,size:38),const SizedBox(width:14),label(temp(v.temperature),72,weight:FontWeight.w300,font:'DeskLight')]),
+      if(style.design=='range')mutedLabel('↓ ${temp(v.low)}     ↑ ${temp(v.high)}',17),
+      if(weatherDetail!=null)mutedLabel(weatherDetail!,13)]);
   }
   Widget get batteryFace {
     final v=battery,ratio=(v??0)/100;
@@ -210,10 +213,10 @@ class DeskFace extends StatelessWidget {
         backgroundColor:ink.withAlpha(45),strokeWidth:7));
     }else{
       meter=Container(width:84,height:35,padding:const EdgeInsets.all(4),decoration:BoxDecoration(
-        border:Border.all(color:ink,width:2),borderRadius:BorderRadius.circular(7)),
+        border:Border.all(color:ink.withValues(alpha:.45),width:1.5),borderRadius:BorderRadius.circular(7)),
         child:Align(alignment:Alignment.centerLeft,child:FractionallySizedBox(widthFactor:ratio,child:ColoredBox(color:accent,child:const SizedBox.expand()))));
     }
-    return line([meter,const SizedBox(width:12),label(v==null?'—':'$v%',54,font:'DeskLight'),if(charging)Icon(Icons.bolt,color:accent,size:24)]);
+    return line([meter,const SizedBox(width:12),label(v==null?'—':'$v%',60,weight:FontWeight.w300,font:'DeskLight'),if(charging)Icon(Icons.bolt,color:accent,size:24)]);
   }
   @override Widget build(BuildContext context){
     final face=switch(kind){'clock'=>clock,'calendar'=>calendar,'weather'=>weatherFace,_=>batteryFace};

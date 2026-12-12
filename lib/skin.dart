@@ -91,12 +91,100 @@ class SkinStyle {
 
   ThemeData theme({Color? accentOverride}) {
     final point = accentOverride ?? accent;
+    final dark = brightness == Brightness.dark;
+    final ink = dark ? Colors.white : const Color(0xff14181f);
+    final muted = ink.withValues(alpha: dark ? .58 : .62);
+    final hairline = ink.withValues(alpha: dark ? .09 : .08);
     final scheme = ColorScheme.fromSeed(seedColor: point, brightness: brightness).copyWith(
       primary: point,
+      onPrimary: dark ? const Color(0xff14181f) : Colors.white,
       surface: surface,
-      onSurface: brightness == Brightness.dark ? Colors.white : const Color(0xff14181f),
+      onSurface: ink,
+      onSurfaceVariant: muted,
+      outline: ink.withValues(alpha: .22),
+      outlineVariant: hairline,
+      surfaceContainerLowest: background,
+      surfaceContainerLow: surface,
+      surfaceContainer: surface,
+      surfaceContainerHigh: Color.alphaBlend(ink.withValues(alpha: dark ? .05 : .03), surface),
     );
-    return ThemeData(useMaterial3: true, brightness: brightness, scaffoldBackgroundColor: background, colorScheme: scheme);
+    final base = ThemeData(useMaterial3: true, brightness: brightness, colorScheme: scheme);
+    // Confirmed hierarchy everywhere: large thin numerals and titles,
+    // small muted secondary information, cards barely separated from the
+    // background by a hairline instead of shadow or heavy borders.
+    final text = base.textTheme.copyWith(
+      displayLarge: base.textTheme.displayLarge?.copyWith(fontWeight: FontWeight.w300, letterSpacing: -1.2, color: ink),
+      displayMedium: base.textTheme.displayMedium?.copyWith(fontWeight: FontWeight.w300, letterSpacing: -.8, color: ink),
+      headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w400, letterSpacing: -.5, color: ink),
+      headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -.4, color: ink),
+      titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -.3, color: ink),
+      titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600, color: ink),
+      titleSmall: base.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: ink),
+      bodyLarge: base.textTheme.bodyLarge?.copyWith(height: 1.4, color: ink),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.45, color: ink),
+      bodySmall: base.textTheme.bodySmall?.copyWith(height: 1.4, color: muted),
+      labelLarge: base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600, color: ink),
+      labelMedium: base.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w500, color: muted),
+      labelSmall: base.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w500, color: muted),
+    );
+    return base.copyWith(
+      scaffoldBackgroundColor: background,
+      textTheme: text,
+      dividerColor: hairline,
+      cardTheme: CardThemeData(
+        color: surface,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radius),
+          side: BorderSide(color: hairline),
+        ),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        backgroundColor: surface,
+        selectedColor: point.withValues(alpha: dark ? .22 : .16),
+        side: BorderSide(color: hairline),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w500),
+        secondaryLabelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
+        showCheckmark: false,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: point,
+          foregroundColor: dark ? const Color(0xff14181f) : Colors.white,
+          minimumSize: const Size(0, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 26),
+          textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: muted,
+          minimumSize: const Size(0, 48),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? (dark ? const Color(0xff14181f) : Colors.white) : muted),
+        trackColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected) ? point : ink.withValues(alpha: .16)),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: muted,
+        textColor: ink,
+        subtitleTextStyle: TextStyle(fontSize: 13.5, height: 1.4, color: muted),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: point,
+        linearTrackColor: ink.withValues(alpha: .14),
+        circularTrackColor: ink.withValues(alpha: .14),
+      ),
+    );
   }
 }
 
@@ -109,14 +197,14 @@ class SkinPreview extends StatelessWidget {
     Widget tile(Widget child) => Container(
       alignment: Alignment.center,
       decoration: BoxDecoration(color: style.surface.withValues(alpha: style.cardOpacity),
-        borderRadius: BorderRadius.circular((style.radius / 2).clamp(0, 8).toDouble())),
+        borderRadius: BorderRadius.circular(10)),
       child: child,
     );
     return Container(width: 112, height: 64, padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(color: style.background, borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: ink.withValues(alpha: 0.12))),
+      decoration: BoxDecoration(color: style.background, borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: ink.withValues(alpha: 0.09))),
       child: Row(children: [
-        Expanded(flex: 3, child: tile(Text('09:41', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w300, color: ink)))),
+        Expanded(flex: 3, child: tile(Text('09:41', style: TextStyle(fontSize: 16, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: ink)))),
         const SizedBox(width: 4),
         Expanded(flex: 2, child: Column(children: [
           Expanded(child: tile(Text('18°', style: TextStyle(fontSize: 11, color: ink)))),

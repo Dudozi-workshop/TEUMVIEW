@@ -104,9 +104,9 @@ class _PanelDisplayState extends State<PanelDisplay> {
           final b = store.load(id, wide);
           final starter = b.desk && id == 'default' &&
               store.prefs.getString('board_template_$id') == 'deskStart';
-          final grid = starter ? DeskStarterGeometry.gridInsets(
+          final grid = DeskStarterGeometry.gridInsets(
             starter: starter, wide: wide, height: c.maxHeight,
-          ) : EdgeInsets.zero;
+          );
           final cw = (c.maxWidth - grid.horizontal).clamp(0.0, double.infinity) / b.cols;
           final ch = (c.maxHeight - grid.vertical).clamp(0.0, double.infinity) / b.rows;
           final photo = redact
@@ -187,7 +187,7 @@ class _PanelDisplayState extends State<PanelDisplay> {
                                   style?.surfaceOn(baseTheme.brightness) ?? theme.colorScheme.surface,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: theme.colorScheme.onSurface.withAlpha(28),
+                                color: theme.colorScheme.onSurface.withAlpha(18),
                               ),
                             ),
                             child: redact &&

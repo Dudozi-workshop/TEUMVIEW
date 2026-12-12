@@ -112,8 +112,8 @@ class _FocusFaceState extends State<FocusFace> {
             Expanded(child: Row(children: [
               Expanded(child: Align(alignment: Alignment.centerLeft, child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(time, style: TextStyle(color: ink, fontSize: 46, height: 1.05,
-                  fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
+                child: Text(time, style: TextStyle(color: ink, fontSize: 52, height: 1.05, fontFamily: 'DeskLight',
+                  fontWeight: FontWeight.w300, fontFeatures: const [FontFeature.tabularFigures()])),
               ))),
               if (save != null) ...[
                 IconButton(tooltip: '25분으로 초기화', onPressed: () => save(''),
@@ -144,7 +144,7 @@ class _FocusFaceState extends State<FocusFace> {
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(digits, maxLines: 1, style: TextStyle(fontSize: 56, height: 1.1,
-          fontWeight: FontWeight.w600, color: accent,
+          fontWeight: FontWeight.w400, color: accent,
           fontFeatures: const [FontFeature.tabularFigures()])),
       );
       final flipFace = FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -164,7 +164,7 @@ class _FocusFaceState extends State<FocusFace> {
                     CircularProgressIndicator(
                         value: ratio,
                         color: Theme.of(context).colorScheme.primary,
-                        strokeWidth: 6,
+                        strokeWidth: 5,
                         backgroundColor:
                             Theme.of(context).colorScheme.onSurface.withAlpha(38)),
                     FractionallySizedBox(
@@ -176,7 +176,7 @@ class _FocusFaceState extends State<FocusFace> {
           Text('완료',
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
                   color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w700)),
+                  fontWeight: FontWeight.w600)),
         if (deck && !compact)
           Align(
             alignment: Alignment.centerLeft,

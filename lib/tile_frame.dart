@@ -5,9 +5,9 @@ import 'layout.dart';
 /// Shared geometry for the Desk Start surface. Other presets keep their
 /// existing preview spacing. Never mutate the stored tile rectangles.
 abstract final class DeskStarterGeometry {
-  static const double frameMargin = 3;
+  static const double frameMargin = 4;
   static double contentInset(Size size) =>
-      (size.shortestSide * .07).clamp(2.0, 14.0).toDouble();
+      (size.shortestSide * .10).clamp(8.0, 20.0).toDouble();
 
   static EdgeInsets gridInsets({
     required bool starter, required bool wide, required double height,
@@ -15,7 +15,7 @@ abstract final class DeskStarterGeometry {
   }) {
     // Reserve room for the floating edit button so it never covers cards.
     final footer = starter && wide && !editing ? 44.0 : 0.0;
-    return EdgeInsets.fromLTRB(8 + drift, 8, 8, 8 + footer + drift);
+    return EdgeInsets.fromLTRB(12 + drift, 12, 12, 12 + footer + drift);
   }
 
   static double cardOffset({
@@ -66,7 +66,7 @@ class _TileFrameState extends State<TileFrame>{
       onLongPressCancel:(){if(moving)cancel();},
       child:Listener(onPointerCancel:(_)=>cancel(),child:DecoratedBox(decoration:BoxDecoration(color:widget.surface,borderRadius:BorderRadius.circular(widget.radius),
         border:selected?Border.all(color:accent,width:2)
-            :Border.all(color:Theme.of(context).colorScheme.onSurface.withAlpha(28))),
+            :Border.all(color:Theme.of(context).colorScheme.onSurface.withAlpha(18))),
         child:LayoutBuilder(builder:(context,c){
           final inset=DeskStarterGeometry.contentInset(c.biggest);
           final target=(c.biggest.shortestSide*.28).clamp(0.0,36.0).toDouble();

@@ -210,7 +210,7 @@ class _ContentState extends State<DashboardContent> {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.labelLarge,
+                      style: theme.labelMedium,
                     ),
                   ),
                   if (!widget.editing)

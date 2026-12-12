@@ -43,7 +43,7 @@ class ReadingCard extends StatelessWidget {
               children: [
                 if (header)
                   SizedBox(
-                    height: 20,
+                    height: 22,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -82,7 +82,7 @@ class ReadingCard extends StatelessWidget {
                         height: 1.05,
                         color: colors.onSurface,
                         letterSpacing: -fontSize * 0.035,
-                        fontWeight: FontWeight.w300,
+                        fontWeight: FontWeight.w200,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -98,7 +98,7 @@ class ReadingCard extends StatelessWidget {
                   ),
                 if (footer)
                   SizedBox(
-                    height: 20,
+                    height: 22,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,

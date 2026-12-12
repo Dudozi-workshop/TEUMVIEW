@@ -476,12 +476,12 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ])),
         SizedBox(height:72,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:8,vertical:6),children:[
           for(final kind in widgetKinds) Padding(padding:const EdgeInsets.only(right:8),child:InkWell(
-            borderRadius:BorderRadius.circular(12),
+            borderRadius:BorderRadius.circular(16),
             onTap:()=>add(wide,kind),
             child:Container(width:76,decoration:BoxDecoration(
-              color:Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius:BorderRadius.circular(12),
-              border:Border.all(color:Theme.of(context).colorScheme.onSurface.withAlpha(28))),
+              color:Theme.of(context).colorScheme.surface,
+              borderRadius:BorderRadius.circular(16),
+              border:Border.all(color:Theme.of(context).colorScheme.onSurface.withAlpha(18))),
               child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
                 Icon(WidgetPicker.icons[kind]??Icons.widgets_outlined,size:20,color:Theme.of(context).colorScheme.primary),
                 const SizedBox(height:4),
@@ -505,7 +505,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             ),
           ),
         ),
-      if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:7,height:7,margin:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.onSurface.withAlpha(90),boxShadow:const [BoxShadow(blurRadius:2)]))])))),
+      if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:7,height:7,margin:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.onSurface.withAlpha(90)))])))),
       if(standby)GestureDetector(behavior:HitTestBehavior.opaque,onTap:(){resetIdle();setState(()=>standby=false);},child:PanelDisplay(store:store,standby:true)),
     ]);
   }))]))));
@@ -539,7 +539,7 @@ class WidgetPicker extends StatelessWidget {
           itemCount: widgetKinds.length,
           itemBuilder:(context,index){
             final kind=widgetKinds.elementAt(index);
-            return Material(color:theme.colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(12),clipBehavior:Clip.antiAlias,
+            return Material(color:theme.colorScheme.surface,borderRadius:BorderRadius.circular(16),clipBehavior:Clip.antiAlias,
               child:InkWell(onTap:()=>Navigator.pop(context,kind),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Icon(icons[kind]??Icons.widgets_outlined,size:20,color:theme.colorScheme.primary),
                 const Spacer(),

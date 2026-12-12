@@ -100,7 +100,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
                 const SizedBox(height: 3),
                 Text(events.first.title, maxLines: widget.expanded ? null : 2,
                   overflow: widget.expanded ? null : TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500, height: 1.3)),
               ])),
             ]),
         ]);
@@ -131,13 +131,13 @@ class _AgendaPanelState extends State<AgendaPanel> {
                   child: Text(emptyText))
               : Text(emptyText, style: theme.textTheme.bodyMedium))
         else for (var i = 0; i < events.length; i++)
-          Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(
+          Padding(padding: const EdgeInsets.only(bottom: 14), child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(widget.design=='countdown' && !events[i].allDay ? (events[i].start.isAfter(now)?'${events[i].start.difference(now).inMinutes}분 후':'진행 중') : timeLabel(events[i]), style: theme.textTheme.titleSmall?.copyWith(color: colors.primary,fontWeight:FontWeight.w600)),
-              const SizedBox(height:4),
+              const SizedBox(height:5),
               Text(events[i].title, maxLines: widget.expanded?null:2, overflow: widget.expanded?null:TextOverflow.ellipsis,
-                style: i == 0 ? theme.textTheme.headlineSmall?.copyWith(fontSize:(size.maxWidth*.09).clamp(22.0,38.0).toDouble(),fontWeight:FontWeight.w600,height:1.18) : theme.textTheme.bodyLarge),
+                style: i == 0 ? theme.textTheme.headlineSmall?.copyWith(fontSize:(size.maxWidth*.09).clamp(22.0,38.0).toDouble(),fontWeight:FontWeight.w500,height:1.22,letterSpacing:-.4) : theme.textTheme.bodyLarge),
             ],
           )),
       ]);

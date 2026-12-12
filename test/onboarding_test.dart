@@ -56,4 +56,93 @@ void main() {
     expect(prefs.getBool('intro_seen'), isTrue);
     expect(prefs.getBool('onboarding_seen'), isNot(isTrue));
   });
+
+  testWidgets('every choice updates the live preview immediately', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MaterialApp(home: OnboardingPage(
+      prefs: prefs,
+      initialAccent: AccentTheme.amber,
+      initialMode: SkinMode.dark,
+      initialAwake: false,
+    )));
+    await tester.pumpAndSettle();
+
+    Finder preview() => find.byWidgetPredicate((w) =>
+        w.key is ValueKey<String> &&
+        (w.key! as ValueKey<String>).value.startsWith('onboarding-preview'));
+    String previewLabel() => tester
+        .getSemantics(find.ancestor(of: preview(), matching: find.byType(Semantics)).first)
+        .label;
+    Color previewBackground() {
+      final container = tester.widget<AnimatedContainer>(preview());
+      return (container.decoration! as BoxDecoration).color!;
+    }
+
+    // Starts as the daily Desk in landscape, dark, amber.
+    expect(preview(), findsOneWidget);
+    expect(previewLabel(), contains('일상 템플릿'));
+    expect(previewLabel(), contains('가로 거치'));
+    expect(previewLabel(), contains('앰버 포인트'));
+    expect(previewLabel(), contains('다크 모드'));
+    expect(previewBackground(), const Color(0xff070b12));
+    final landscapeSize = tester.getSize(preview());
+
+    // Template choice swaps the preview arrangement right away.
+    await tester.tap(find.text('작업'));
+    await tester.pumpAndSettle();
+    expect(previewLabel(), contains('작업 템플릿'));
+    expect(find.text('PLANNER'), findsOneWidget);
+
+    // Dock choice changes the preview proportions.
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('세로 거치'));
+    await tester.pumpAndSettle();
+    expect(previewLabel(), contains('세로 거치'));
+    final portraitSize = tester.getSize(preview());
+    expect(portraitSize.width, lessThan(landscapeSize.width));
+    expect(portraitSize.height, greaterThan(landscapeSize.height));
+
+    // Calendar step keeps the honest empty state in the preview.
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+    expect(previewLabel(), contains('캘린더 연결 안 됨'));
+    expect(find.text('일정 · 연결하기'), findsOneWidget);
+    await tester.tap(find.text('건너뛰기'));
+    await tester.pumpAndSettle();
+
+    // Accent, mode and screen-on all reflect immediately.
+    await tester.ensureVisible(find.text('민트'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '민트'));
+    await tester.pumpAndSettle();
+    expect(previewLabel(), contains('민트 포인트'));
+
+    await tester.ensureVisible(find.text('라이트'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '라이트'));
+    await tester.pumpAndSettle();
+    expect(previewLabel(), contains('라이트 모드'));
+    expect(previewBackground(), const Color(0xfff6f7f9));
+
+    await tester.ensureVisible(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    expect(previewLabel(), contains('화면 켜두기 켜짐'));
+    expect(find.text('화면 유지 중'), findsOneWidget);
+
+    // Completion shows the same chosen result.
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+    expect(find.text('준비됐어요'), findsOneWidget);
+    expect(previewLabel(), contains('작업 템플릿'));
+    expect(previewLabel(), contains('세로 거치'));
+    expect(previewLabel(), contains('민트 포인트'));
+    expect(previewLabel(), contains('라이트 모드'));
+  });
 }
