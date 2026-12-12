@@ -58,7 +58,12 @@ class PanelAppearance {
   }
 
   String? get wall {
-    final value = store.prefs.getString('board_wall_$id') ?? saved['wall'];
+    final explicit = store.prefs.getString('board_wall_$id');
+    // Seeding writes 'none' for new panels; that must not shadow a legacy
+    // set wall saved in board_set_*. Picking a new background removes the
+    // legacy set, so preferring it here cannot resurrect a cleared set.
+    final value =
+        (explicit == null || explicit == 'none') ? saved['wall'] ?? explicit : explicit;
     return value is String ? value : null;
   }
 

@@ -31,10 +31,10 @@ class Board {
       return wide
           ? Board(40, 20, const [
               Tile('preset_clock', 'clock', 1, 1, 19, 12),
-              Tile('preset_battery', 'battery', 1, 14, 9, 5),
-              Tile('preset_timer', 'timer', 11, 14, 9, 5),
-              Tile('preset_agenda', 'agenda', 21, 1, 18, 9),
               Tile('preset_weather', 'weather', 21, 11, 18, 8),
+              Tile('preset_battery', 'battery', 1, 14, 9, 5),
+              Tile('preset_agenda', 'agenda', 21, 1, 18, 9),
+              Tile('preset_timer', 'timer', 11, 14, 9, 5),
             ], desk: true)
           : Board(20, 40, const [
               Tile('preset_clock', 'clock', 1, 1, 18, 11),

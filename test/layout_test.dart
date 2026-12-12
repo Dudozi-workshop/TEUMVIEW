@@ -7,7 +7,7 @@ void main(){
      expect(board.desk, isTrue);
      expect(board.tiles.map((tile) => tile.kind),
          wide
-             ? ['clock', 'battery', 'timer', 'agenda', 'weather']
+             ? ['clock', 'weather', 'battery', 'agenda', 'timer']
              : ['clock', 'weather', 'battery', 'agenda', 'timer']);
      expect(board.tiles.every(board.fits), isTrue);
      final moved = board.put(board.tiles[1].change(x: board.tiles[1].x - 1))!;

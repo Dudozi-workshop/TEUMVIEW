@@ -7,7 +7,7 @@ void main() {
     for(final wide in [false,true]) {
       for(final kind in ['desk','work','photo']) {
         final b=Board.preset(wide,kind);
-        expect(b.tiles.length,4);
+        expect(b.tiles.length,kind=='desk'?5:4);
         expect(b.tiles.every(b.fits),isTrue);
         expect(Board.restore(b.encode(),wide).encode(),b.encode());
       }

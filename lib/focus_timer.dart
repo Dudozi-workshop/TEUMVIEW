@@ -91,7 +91,7 @@ class _FocusFaceState extends State<FocusFace> {
     }
 
     return LayoutBuilder(builder: (context, space) {
-      final compact = space.maxHeight < 100 || space.maxWidth < 100;
+      final compact = space.maxHeight < 92 || space.maxWidth < 100;
       final studio = design == 'studio';
       final deck = design == 'deck';
       final roomForTitle = space.maxHeight >= 98;
@@ -116,7 +116,7 @@ class _FocusFaceState extends State<FocusFace> {
                   fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
               ))),
               if (save != null) ...[
-                IconButton(tooltip: '25분으로 초기화', onPressed: () => save!(''),
+                IconButton(tooltip: '25분으로 초기화', onPressed: () => save(''),
                   constraints: const BoxConstraints.tightFor(width: 48, height: 48),
                   icon: Icon(Icons.replay, size: 20, color: ink.withAlpha(180))),
                 IconButton.filled(tooltip: running ? '일시정지' : '시작', onPressed: toggle,
@@ -211,14 +211,27 @@ class _FocusFaceState extends State<FocusFace> {
                     const BoxConstraints.tightFor(width: 48, height: 48),
                 tooltip: '25분으로 초기화',
                 icon: const Icon(Icons.replay),
-                onPressed: () => save!('')),
+                onPressed: () => save('')),
           ]),
       ]);
       if (!compact || save == null) return body;
-      return Semantics(
-          button: true,
-          label: '타이머 조작',
-          child: InkWell(onTap: showControls, child: body));
+      return Stack(children: [
+        Semantics(
+            button: true,
+            label: '타이머 조작',
+            child: InkWell(onTap: showControls, child: body)),
+        // Wide-but-short cards still get a real play/pause control.
+        if (space.maxWidth > 110)
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: IconButton(
+              tooltip: running ? '일시정지' : '시작',
+              icon: Icon(running ? Icons.pause : Icons.play_arrow),
+              onPressed: toggle,
+            ),
+          ),
+      ]);
     });
   }
 }

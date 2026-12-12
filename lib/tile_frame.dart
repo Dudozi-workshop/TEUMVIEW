@@ -13,7 +13,8 @@ abstract final class DeskStarterGeometry {
     required bool starter, required bool wide, required double height,
     bool editing = false, double drift = 0,
   }) {
-    final footer = starter && wide && height < 320 && !editing ? 14.0 : 0.0;
+    // Reserve room for the floating edit button so it never covers cards.
+    final footer = starter && wide && !editing ? 44.0 : 0.0;
     return EdgeInsets.fromLTRB(8 + drift, 8, 8, 8 + footer + drift);
   }
 
@@ -70,7 +71,7 @@ class _TileFrameState extends State<TileFrame>{
           final inset=DeskStarterGeometry.contentInset(c.biggest);
           final target=(c.biggest.shortestSide*.28).clamp(0.0,36.0).toDouble();
           return Stack(fit:StackFit.expand,children:[
-            Padding(padding:EdgeInsets.all(inset),child:IgnorePointer(ignoring:widget.editing,child:widget.content)),
+            Padding(padding:EdgeInsets.all(inset + 1),child:IgnorePointer(ignoring:widget.editing,child:widget.content)),
             if(selected)for(final edge in const [Alignment.topCenter, Alignment.bottomCenter, Alignment.centerLeft, Alignment.centerRight,
               Alignment.topLeft,Alignment.topRight,Alignment.bottomLeft,Alignment.bottomRight])
               Align(alignment:edge,child:GestureDetector(behavior:HitTestBehavior.opaque,

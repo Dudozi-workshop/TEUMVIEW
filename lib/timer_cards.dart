@@ -52,7 +52,8 @@ class QuickTimerState {
         if (duration > 0) 'duration': duration,
       });
 
-  bool get running => end > DateTime.now().millisecondsSinceEpoch;
+  bool runningAt(DateTime now) => end > now.millisecondsSinceEpoch;
+  bool get running => runningAt(DateTime.now());
   bool get active => duration > 0 && (running || left > 0);
 
   int secondsLeft(DateTime now) {
@@ -73,7 +74,7 @@ class QuickTimerState {
 
   QuickTimerState toggle(DateTime now) {
     final remaining = secondsLeft(now);
-    if (running && remaining > 0) {
+    if (runningAt(now) && remaining > 0) {
       return QuickTimerState(
           presets: presets, left: remaining, duration: duration);
     }

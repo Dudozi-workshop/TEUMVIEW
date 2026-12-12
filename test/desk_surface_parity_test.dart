@@ -37,7 +37,7 @@ void main() {
         await tester.pumpWidget(MaterialApp(home: Scaffold(body: surface)));
         await tester.pumpAndSettle();
         final rects = cardRects();
-        expect(rects.keys, unorderedEquals(['clock', 'agenda', 'timer']));
+        expect(rects.keys, unorderedEquals(['clock', 'weather', 'battery', 'agenda', 'timer']));
         if (baseline == null) {
           baseline = rects;
         } else {
@@ -60,7 +60,7 @@ void main() {
       body: PanelDisplay(store: store, standby: true),
     )));
     await tester.pumpAndSettle();
-    expect(cardRects().keys, unorderedEquals(['clock', 'timer']));
+    expect(cardRects().keys, unorderedEquals(['clock', 'weather', 'battery', 'timer']));
     expect(find.bySemanticsLabel('잠금 중 숨김'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

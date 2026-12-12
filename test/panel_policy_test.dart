@@ -77,7 +77,10 @@ void main() {
       // design finalization: it must keep rendering, not break.
       await s.prefs.setString(
         'board_set_planner',
-        '{"wall":"moon","inputs":{"${memo.id}":null}}',
+        jsonEncode({
+          'wall': 'moon',
+          'inputs': {memo.id: s.prefs.getString('content_style_${memo.id}')},
+        }),
       );
       expect(view.wall, 'moon');
       expect(view.face(memo.id, 'memo').rgb,

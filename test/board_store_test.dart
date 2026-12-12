@@ -11,7 +11,7 @@ void main(){
    expect(store.active, 'default');
    for (final wide in [false, true]) {
      final board = store.load('default', wide);
-     expect(board.tiles.map((tile) => tile.kind), ['clock', 'agenda', 'timer']);
+     expect(board.tiles.map((tile) => tile.kind), ['clock', 'weather', 'battery', 'agenda', 'timer']);
      expect(board.tiles.every(board.fits), isTrue);
    }
    final board = store.load('default', false);

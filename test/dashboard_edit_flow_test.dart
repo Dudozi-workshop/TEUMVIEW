@@ -50,7 +50,7 @@ void main() {
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
     expect(store.load('default', true).tiles.map((t) => t.kind),
-        ['clock', 'battery', 'timer', 'agenda', 'weather']);
+        ['clock', 'weather', 'battery', 'agenda', 'timer']);
     expect(find.text('편집'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -71,7 +71,7 @@ void main() {
     await tester.pumpAndSettle();
     final frames = find.byType(TileFrame);
     expect(frames, findsNWidgets(5));
-    final editButton = find.widgetWithText(TextButton, '편집');
+    final editButton = find.ancestor(of: find.text('편집'), matching: find.bySubtype<TextButton>());
     final footerTop = tester.getTopLeft(editButton).dy;
     for (var i = 0; i < 5; i++) {
       expect(tester.getBottomLeft(frames.at(i)).dy, lessThanOrEqualTo(footerTop));

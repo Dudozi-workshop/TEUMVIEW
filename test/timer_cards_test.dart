@@ -26,7 +26,7 @@ void main() {
     expect(state.presets, [3, 5, 10]);
     final restored = QuickTimerState.parse(state.encode());
     expect(restored.secondsLeft(now.add(const Duration(minutes: 2))), 180);
-    expect(restored.running, isTrue);
+    expect(restored.runningAt(now.add(const Duration(minutes: 2))), isTrue);
   });
 
   test('quick timer pause and resume keep remaining time', () {
