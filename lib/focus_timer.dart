@@ -81,8 +81,7 @@ class FocusFace extends StatelessWidget {
           MediaQuery.textScalerOf(context).scale(14) <= 19) {
         final theme = Theme.of(context);
         final ink = theme.colorScheme.onSurface;
-        final accent = theme.brightness == Brightness.dark
-            ? const Color(0xffb8dcc6) : const Color(0xff315b45);
+        final accent = theme.colorScheme.primary;
         return Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (roomForTitle) Row(children: [
@@ -115,7 +114,30 @@ class FocusFace extends StatelessWidget {
           ],
         ));
       }
-      final face = design == 'ring'
+      final accent = Theme.of(context).colorScheme.primary;
+      Widget flipLeaf(String digits) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [Theme.of(context).colorScheme.surface,
+              Color.alphaBlend(Colors.black.withAlpha(50), Theme.of(context).colorScheme.surface)],
+            stops: const [0, .502]),
+          border: Border.all(color: accent.withAlpha(90)),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(digits, maxLines: 1, style: TextStyle(fontSize: 56, height: 1.1,
+          fontWeight: FontWeight.w600, color: accent,
+          fontFeatures: const [FontFeature.tabularFigures()])),
+      );
+      final flipFace = FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
+        flipLeaf((left ~/ 60).toString().padLeft(2, '0')),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(':', style: TextStyle(fontSize: 40, height: 1, color: accent, fontWeight: FontWeight.w300))),
+        flipLeaf((left % 60).toString().padLeft(2, '0')),
+      ]));
+      final face = design == 'flip'
+          ? Center(child: flipFace)
+          : design == 'ring'
           ? Padding(
               padding: const EdgeInsets.all(3),
               child: AspectRatio(
@@ -123,8 +145,10 @@ class FocusFace extends StatelessWidget {
                   child: Stack(fit: StackFit.expand, children: [
                     CircularProgressIndicator(
                         value: ratio,
+                        color: Theme.of(context).colorScheme.primary,
+                        strokeWidth: 6,
                         backgroundColor:
-                            Theme.of(context).dividerColor.withAlpha(60)),
+                            Theme.of(context).colorScheme.onSurface.withAlpha(38)),
                     FractionallySizedBox(
                         widthFactor: .74, heightFactor: .55, child: digits),
                   ])))
@@ -142,14 +166,14 @@ class FocusFace extends StatelessWidget {
                 child: FractionallySizedBox(
                     widthFactor: .92,
                     heightFactor: .86,
-                    child: design == 'ring' ? Center(child: face) : face))),
+                    child: design == 'ring' || design == 'flip' ? Center(child: face) : face))),
         if ((design == 'track' || deck || studio) && space.maxHeight >= 38)
           Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: LinearProgressIndicator(
                   value: ratio,
-                  color: deck ? const Color(0xff497461) : null,
-                  backgroundColor: deck ? const Color(0xffaecaba) : null,
+                  color: Theme.of(context).colorScheme.primary,
+                  backgroundColor: Theme.of(context).colorScheme.onSurface.withAlpha(38),
                 )),
         if (save != null && !compact)
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [

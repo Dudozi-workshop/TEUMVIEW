@@ -162,7 +162,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance(),
         store = BoardStore(prefs);
     await store.initialize();
-    final Tile memo = store.load('planner', true).tiles.last;
+    final Tile memo = store.load('planner', true).tiles.firstWhere((t) => t.kind == 'memo');
     await prefs.setString('content_${memo.id}', '개인 메모');
     bool failed = false;
     messenger.setMockMethodCallHandler(standbyChannel, (call) async {

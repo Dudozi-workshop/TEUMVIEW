@@ -227,6 +227,9 @@ class _ContentState extends State<DashboardContent> {
             if (isTask && design == 'progress')
               LinearProgressIndicator(
                 value: items.isEmpty ? 0 : done / items.length,
+                color: Theme.of(context).colorScheme.primary,
+                backgroundColor:
+                    Theme.of(context).colorScheme.onSurface.withAlpha(38),
               ),
             Expanded(
               child: ListView(
@@ -255,6 +258,9 @@ class _ContentState extends State<DashboardContent> {
                                           ? Icons.check_box
                                           : Icons.check_box_outline_blank,
                                       size: 21,
+                                      color: items[i]['done'] == true
+                                          ? Theme.of(context).colorScheme.primary
+                                          : null,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -309,7 +315,7 @@ class _ContentState extends State<DashboardContent> {
       return AccessoryCard(phone:level,charging:batteryState==BatteryState.charging,active:!widget.editing);
     }
     if(style!=null && ['clock','calendar','battery','weather'].contains(widget.tile.kind)){
-      return DeskFace(kind:widget.tile.kind,style:style,now:now,ink:widget.deskInk!,
+      return DeskFace(kind:widget.tile.kind,style:style,now:now,ink:widget.deskInk!,accent:Theme.of(context).colorScheme.primary,
         weather:weather,weatherStatus:weatherBusy?'기온 확인 중':weatherError?'다시 시도':'위치 설정',
         weatherDetail:weatherError&&weather!=null?'${two(weather!.fetchedAt.hour)}:${two(weather!.fetchedAt.minute)} 기준':null,
         battery:level,charging:batteryState==BatteryState.charging,onWeatherTap:widget.editing?null:weatherOptions);
@@ -332,7 +338,7 @@ class _ContentState extends State<DashboardContent> {
         detail: detail, onTap: widget.editing ? null : weatherOptions);
     case 'timer':return FocusFace(clock:FocusClock(saved),now:now,design:style?.design??'digits',save:widget.editing?null:save);
     case 'agenda':return AgendaPanel(prefs:widget.prefs,editing:widget.editing,design:style?.design??'agenda');
-    case 'calendar':final first=DateTime(now.year,now.month,1);final count=DateTime(now.year,now.month+1,0).day;return panel('${now.year}년 ${now.month}월',[for(var row=0;row<(count+first.weekday-1+6)~/7;row++) Row(children:[for(var col=0;col<7;col++) Expanded(child:Builder(builder:(_){final day=row*7+col-first.weekday+2;return Center(child:Text(day<1||day>count?'':'$day',style:TextStyle(fontSize:12,color:day==now.day?Theme.of(context).colorScheme.primary:null,fontWeight:day==now.day?FontWeight.bold:null)));}))])]);
+    case 'calendar':final first=DateTime(now.year,now.month,1);final count=DateTime(now.year,now.month+1,0).day;return panel('${now.year}년 ${now.month}월',[for(var row=0;row<(count+first.weekday-1+6)~/7;row++) Row(children:[for(var col=0;col<7;col++) Expanded(child:Builder(builder:(_){final day=row*7+col-first.weekday+2;return Center(child:Text(day<1||day>count?'':'$day',style:TextStyle(fontSize:12,color:day==now.day?Theme.of(context).colorScheme.primary:null,fontWeight:day==now.day?FontWeight.w600:FontWeight.w300)));}))])]);
     case 'memo':return notesCard(false,style?.design);
     case 'tasks':return notesCard(true,style?.design);
     case 'battery':
@@ -341,7 +347,7 @@ class _ContentState extends State<DashboardContent> {
         icon: charging ? Icons.battery_charging_full : Icons.battery_std,
         value: level == null ? '확인 불가' : '$level%',
         fraction: level == null ? null : (level! / 100).clamp(0.0, 1.0).toDouble());
-    case 'dday':final target=DateTime.tryParse(saved);final days=target==null?null:DateTime.utc(target.year,target.month,target.day).difference(DateTime.utc(now.year,now.month,now.day)).inDays;return panel('디데이',[Text(days==null?'목표일 미설정':days==0?'D-Day':days>0?'D-$days':'D+${-days}',style:Theme.of(context).textTheme.headlineMedium),action('목표일 설정',()async{final d=await showDatePicker(context:context,initialDate:now,firstDate:DateTime(1900),lastDate:DateTime(2100));if(d!=null)await save(d.toIso8601String());})]);
+    case 'dday':final target=DateTime.tryParse(saved);final days=target==null?null:DateTime.utc(target.year,target.month,target.day).difference(DateTime.utc(now.year,now.month,now.day)).inDays;return panel('디데이',[Text(days==null?'목표일 미설정':days==0?'D-Day':days>0?'D-$days':'D+${-days}',style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w300,color:Theme.of(context).colorScheme.primary)),action('목표일 설정',()async{final d=await showDatePicker(context:context,initialDate:now,firstDate:DateTime(1900),lastDate:DateTime(2100));if(d!=null)await save(d.toIso8601String());})]);
     case 'photo':return PhotoFrame(raw:saved,now:now,editing:widget.editing,save:save);
     case 'favorite':case 'contact':return ShortcutCard(contact:widget.tile.kind=='contact',raw:saved,save:save,editing:widget.editing);
     case 'worldClock':return WorldClock(raw:saved,now:now,save:save,editing:widget.editing);

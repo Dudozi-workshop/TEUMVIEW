@@ -11,7 +11,6 @@ dependencies:
   google_sign_in: ^7.2.0
   timezone: ^0.10.1
   http: ^1.2.2
-  in_app_purchase: ^3.2.3
   battery_plus: ^6.2.0
   file_picker: ^10.3.10
   image_picker: ^1.1.2

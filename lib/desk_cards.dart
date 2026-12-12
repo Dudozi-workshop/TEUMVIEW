@@ -4,30 +4,43 @@ import 'package:flutter/material.dart';
 import 'weather.dart';
 
 const deskDesigns = {
-  'clock': {'light':'얇은 숫자','segment':'세그먼트 + 날짜','twelve':'열두 눈금','four':'네 눈금','flip':'플립 듀오','deck':'플립 + 날짜','studio':'데스크 플립','orbit':'오비트'},
+  'clock': {'light':'얇은 디지털','flipAmber':'앰버 플립','flipWhite':'흰 플립 · 민트','flip':'플립 듀오','deck':'플립 + 날짜','studio':'데스크 플립','segment':'세그먼트 + 날짜','twelve':'열두 눈금','four':'네 눈금','orbit':'오비트'},
   'notifications': {'icons':'앱 아이콘','preview':'아이콘 + 한 줄'},
   'weather': {'current':'현재 기온','range':'최저·최고','week':'주간 예보'},
   'battery': {'bar':'잔량 막대','ring':'원형 게이지','devices':'연결 기기'},
   'agenda': {'next':'다음 일정','today':'오늘 일정','studio':'데스크 일정','agenda':'일정 목록','countdown':'시작까지'},
   'tasks': {'list':'체크리스트','single':'한 가지 할 일','progress':'진행률'},
   'memo': {'note':'노트','line':'한 줄 메모'},
-  'timer': {'digits':'숫자','ring':'원형','track':'진행 막대','deck':'포커스 카드','studio':'데스크 타이머'},
+  'timer': {'ring':'원형 링','digits':'얇은 숫자','flip':'플립','track':'진행 막대','deck':'포커스 카드','studio':'데스크 타이머'},
   'calendar': {'month':'월간','week':'주간','day':'일간'},
 };
-const deskColors = [0xfffbfcf6,0xffc3d5bb,0xffbcdbe7,0xffefd0b1,0xff202e43];
+/// Card surfaces offered in the style sheet. First entry is the confirmed
+/// navy card; it adapts to white in light mode (see [DeskStyle.surfaceOn]).
+const deskColors = [0xff11161f,0xffffffff,0xff1b2432,0xffe8a33d,0xff5fd3b3];
+const deskDefaultSurface = 0xff11161f;
 
 class DeskStyle {
   const DeskStyle(this.design,this.rgb,this.opacity);
   final String design;
   final int rgb,opacity;
   Color get surface => Color(rgb).withAlpha((255*opacity/100).round());
+  bool get isDefaultSurface => rgb == deskDefaultSurface;
+  /// The confirmed card face: navy card with white ink in dark mode,
+  /// white card with dark ink in light mode, same layout either way.
+  /// Custom colors chosen by the user are kept as-is.
+  Color surfaceOn(Brightness brightness) => isDefaultSurface && brightness == Brightness.light
+      ? Colors.white.withAlpha((255*opacity/100).round())
+      : surface;
+  Color inkFor(Brightness brightness, Color background) => isDefaultSurface
+      ? (brightness == Brightness.light ? const Color(0xff14181f) : Colors.white)
+      : inkOn(background);
   Color inkOn(Color background) =>
       Color.alphaBlend(surface,background).computeLuminance()>.32
-          ? const Color(0xff21382f) : const Color(0xfff4f6e9);
+          ? const Color(0xff14181f) : Colors.white;
   String encode()=>jsonEncode({'design':design,'color':rgb,'opacity':opacity});
   factory DeskStyle.read(String kind,String? raw){
     final options=deskDesigns[kind]!;
-    final initial=DeskStyle(options.keys.first,deskColors.first,kind=='clock'?0:82);
+    final initial=DeskStyle(options.keys.first,deskColors.first,100);
     if(raw==null)return initial;
     try{
       final data=jsonDecode(raw);
@@ -44,13 +57,14 @@ const _days=['일','월','화','수','목','금','토'];
 String _two(int n)=>n.toString().padLeft(2,'0');
 class DeskFace extends StatelessWidget {
   const DeskFace({super.key,required this.kind,required this.style,required this.now,
-    required this.ink,this.weather,this.weatherStatus='위치 설정',this.weatherDetail,
+    required this.ink,this.accent=const Color(0xffe8a33d),this.weather,this.weatherStatus='위치 설정',this.weatherDetail,
     this.battery,this.charging=false,this.onWeatherTap});
   final String kind,weatherStatus;
   final String? weatherDetail;
   final DeskStyle style;
   final DateTime now;
   final Color ink;
+  final Color accent;
   final WeatherReading? weather;
   final int? battery;
   final bool charging;
@@ -92,6 +106,34 @@ class DeskFace extends StatelessWidget {
           const SizedBox(height: 12),
           label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 14),
         ]);
+      case 'flipAmber': case 'flipWhite':
+        final amber = style.design == 'flipAmber';
+        final leafBg = amber ? const Color(0xff11161f) : Colors.white;
+        final digit = amber ? const Color(0xffe8a33d) : const Color(0xff14181f);
+        final point = amber ? const Color(0xffe8a33d) : const Color(0xff5fd3b3);
+        Widget flipLeaf(String digits) => Container(
+          width: 104, height: 112, alignment: Alignment.center,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+              colors: [leafBg, leafBg, Color.alphaBlend(Colors.black.withAlpha(amber ? 60 : 18), leafBg), Color.alphaBlend(Colors.black.withAlpha(amber ? 60 : 18), leafBg)],
+              stops: const [0,.498,.502,1]),
+            border: Border.all(color: point.withAlpha(90)),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Text(digits, maxLines: 1, style: TextStyle(fontSize: 70, height: 1.1,
+            fontWeight: FontWeight.w600, color: digit,
+            fontFeatures: const [FontFeature.tabularFigures()])),
+        );
+        return column([
+          Semantics(label: time, excludeSemantics: true, child: line([
+            flipLeaf(hh),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(':', style: TextStyle(fontSize: 56, height: 1, color: point, fontWeight: FontWeight.w300))),
+            flipLeaf(mm),
+          ])),
+          const SizedBox(height: 12),
+          label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 14),
+        ]);
       case 'flip': case 'deck':
         Widget leaf(String digits)=>Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),
           decoration:BoxDecoration(color:ink.withAlpha(21),borderRadius:BorderRadius.circular(10)),
@@ -107,7 +149,17 @@ class DeskFace extends StatelessWidget {
           const SizedBox(height: 15),
           label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 16),
         ]);
-      default:return label(time,90,font:'DeskLight',weight:FontWeight.w300);
+      default:
+        // Confirmed base face: thin white digits, accent colon, date below.
+        return column([
+          Semantics(label: time, excludeSemantics: true, child: RichText(text: TextSpan(children: [
+            TextSpan(text: hh, style: TextStyle(fontSize: 90, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: ink)),
+            TextSpan(text: ':', style: TextStyle(fontSize: 90, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: accent)),
+            TextSpan(text: mm, style: TextStyle(fontSize: 90, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: ink)),
+          ]))),
+          const SizedBox(height: 6),
+          label('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 16),
+        ]);
     }
   }
   Widget get calendar {
@@ -119,8 +171,8 @@ class DeskFace extends StatelessWidget {
     final first=DateTime(now.year,now.month,now.day-now.weekday%7);
     Widget cell(String text,{bool current=false})=>SizedBox(width:37,height:26,
       child:Center(child:Container(alignment:Alignment.center,width:25,height:25,
-        decoration:current?BoxDecoration(shape:BoxShape.circle,color:ink):null,
-        child:Text(text,style:TextStyle(fontSize:15,height:1,color:current?(ink.computeLuminance()>.5?Colors.black:Colors.white):ink)))));
+        decoration:current?BoxDecoration(shape:BoxShape.circle,color:accent):null,
+        child:Text(text,style:TextStyle(fontSize:15,height:1,color:current?Colors.white:ink)))));
     return column([label(month?'${now.year}년 ${now.month}월':'${first.month}월 ${first.day}일 주간',21),
       const SizedBox(height:8),line([for(final w in _days)cell(w)]),
       for(int r=0;r<rows;r++)line([for(int i=0;i<7;i++)Builder(builder:(_){
@@ -144,7 +196,7 @@ class DeskFace extends StatelessWidget {
             label(temp(day.high),18,weight:FontWeight.w700),label(temp(day.low),16)]))]),
         if(weatherDetail!=null)label(weatherDetail!,14)]);
     }
-    return column([line([Icon(icon,color:ink,size:48),const SizedBox(width:14),label(temp(v.temperature),62,font:'DeskLight')]),
+    return column([line([Icon(icon,color:accent,size:48),const SizedBox(width:14),label(temp(v.temperature),62,font:'DeskLight')]),
       if(style.design=='range')label('↓ ${temp(v.low)}     ↑ ${temp(v.high)}',20),
       if(weatherDetail!=null)label(weatherDetail!,14)]);
   }
@@ -152,14 +204,14 @@ class DeskFace extends StatelessWidget {
     final v=battery,ratio=(v??0)/100;
     Widget meter;
     if(style.design=='ring'){
-      meter=SizedBox.square(dimension:66,child:CircularProgressIndicator(value:ratio,color:ink,
+      meter=SizedBox.square(dimension:66,child:CircularProgressIndicator(value:ratio,color:accent,
         backgroundColor:ink.withAlpha(45),strokeWidth:7));
     }else{
       meter=Container(width:84,height:35,padding:const EdgeInsets.all(4),decoration:BoxDecoration(
         border:Border.all(color:ink,width:2),borderRadius:BorderRadius.circular(7)),
-        child:Align(alignment:Alignment.centerLeft,child:FractionallySizedBox(widthFactor:ratio,child:ColoredBox(color:ink,child:const SizedBox.expand()))));
+        child:Align(alignment:Alignment.centerLeft,child:FractionallySizedBox(widthFactor:ratio,child:ColoredBox(color:accent,child:const SizedBox.expand()))));
     }
-    return line([meter,const SizedBox(width:12),label(v==null?'—':'$v%',54,font:'DeskLight'),if(charging)Icon(Icons.bolt,color:ink,size:24)]);
+    return line([meter,const SizedBox(width:12),label(v==null?'—':'$v%',54,font:'DeskLight'),if(charging)Icon(Icons.bolt,color:accent,size:24)]);
   }
   @override Widget build(BuildContext context){
     final face=switch(kind){'clock'=>clock,'calendar'=>calendar,'weather'=>weatherFace,_=>batteryFace};

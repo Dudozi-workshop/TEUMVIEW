@@ -84,7 +84,7 @@ class ReadingCard extends StatelessWidget {
                         height: 1.05,
                         color: colors.onSurface,
                         letterSpacing: -fontSize * 0.035,
-                        fontWeight: large ? FontWeight.w400 : FontWeight.w500,
+                        fontWeight: FontWeight.w300,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -93,6 +93,8 @@ class ReadingCard extends StatelessWidget {
                 if (fraction != null && bounds.maxHeight >= 42)
                   LinearProgressIndicator(
                     value: fraction,
+                    color: colors.primary,
+                    backgroundColor: colors.onSurface.withAlpha(38),
                     minHeight: 3,
                     borderRadius: BorderRadius.circular(2),
                   ),

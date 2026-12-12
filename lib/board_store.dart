@@ -27,11 +27,18 @@ class BoardStore {
   String key(String id, bool wide) => id == 'default' ? 'board_$wide' : 'board_${id}_$wide';
   Board load(String id,bool wide) => Board.restore(prefs.getString(key(id,wide)),wide);
   static const templates = {'desk':'데스크','planner':'플래너','focus':'포커스','sleep':'수면'};
-  static const walls = {'desk':'sage','deskStart':'dusk','planner':'paper','focus':'forest','sleep':'moon'};
+  // New panels use the confirmed navy/black (or light) theme background,
+  // not a wallpaper. Stored walls on existing panels are preserved.
+  static const walls = <String,String>{};
   Future<void> initialize() async {
-    if (prefs.getBool('intro_seen') == true) return;
+    if (prefs.getBool('intro_seen') == true) {
+      // Upgrades never see onboarding again.
+      if (prefs.getBool('onboarding_seen') != true) await prefs.setBool('onboarding_seen', true);
+      return;
+    }
     final pending = prefs.getBool('initializing_panels') == true;
     final existing = prefs.getKeys().any((k) => k.startsWith('board_') || k.startsWith('content_') || k == 'dashboard_ids');
+    if (existing && !pending) await prefs.setBool('onboarding_seen', true);
     if (pending || !existing) {
       await prefs.setBool('initializing_panels', true);
       for (final entry in {'default':'deskStart','planner':'planner','focus':'focus'}.entries) {
@@ -50,13 +57,29 @@ class BoardStore {
     }
     await prefs.setString('board_template_$id',template);
     await prefs.setString('board_name_$id', templates[template == 'deskStart' ? 'desk' : template] ?? '새 패널');
-    await prefs.setString('board_wall_$id',walls[template] ?? 'paper');
-    if (template=='deskStart') {
-      await prefs.setString('content_style_${id}_preset_clock','{"design":"studio","color":4280695088,"opacity":100}');
-      await prefs.setString('content_style_${id}_preset_agenda','{"design":"studio","color":4280431403,"opacity":100}');
-      await prefs.setString('content_style_${id}_preset_timer','{"design":"studio","color":4280431403,"opacity":100}');
+    await prefs.setString('board_wall_$id',walls[template] ?? 'none');
+    // Confirmed faces for newly seeded panels only.
+    const navy = 4279309855; // 0xff11161f card surface
+    Future<void> style(String tile, String design) => prefs.setString(
+        'content_style_${id}_preset_$tile',
+        '{"design":"$design","color":$navy,"opacity":100}');
+    if (template=='deskStart' || template=='desk') {
+      await style('clock','light');
+      await style('agenda','next');
+      await style('weather','current');
+      await style('battery','bar');
+      await style('timer','flip');
     }
-    if (template=='focus') await prefs.setString('content_style_${id}_preset_tasks','{"design":"single"}');
+    if (template=='planner') {
+      await style('agenda','next');
+      await style('memo','line');
+      await style('tasks','list');
+    }
+    if (template=='focus') {
+      await style('timer','ring');
+      await style('tasks','single');
+      await style('agenda','next');
+    }
   }
   Future<void> create({String template='desk', String? copy}) async {
     final existingIds=ids;
@@ -122,7 +145,7 @@ class BoardStore {
       if(prefs.getString(key)==id || (id=='default' && key=='standby_day' && !prefs.containsKey(key))) await prefs.setString(key,'');
     }
   }
-  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private'].contains(k)||k.startsWith('board_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','night','awake','brightness','low_power','burnin','custom_skin'].contains(k);
+  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private'].contains(k)||k.startsWith('board_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','theme_mode','accent_theme','dock_orientation','onboarding_template','night','awake','brightness','low_power','burnin','custom_skin'].contains(k);
   String export({bool includePersonal=false}) {
     final settings=<String,dynamic>{};
     final visibleTiles={for(final id in ids) for(final wide in [false,true]) for(final t in load(id,wide).tiles) t.id};

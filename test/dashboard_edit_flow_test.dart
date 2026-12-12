@@ -39,10 +39,8 @@ void main() {
     final prefs = await openBoard(tester, {});
     final store = BoardStore(prefs);
     expect(store.load('default', false).tiles.map((t) => t.kind),
-        ['clock', 'agenda', 'timer']);
+        ['clock', 'weather', 'battery', 'agenda', 'timer']);
     expect(find.text('캘린더 연결'), findsOneWidget);
-    expect(find.text('TEUMVIEW'), findsOneWidget);
-    expect(find.text('집중 타이머'), findsOneWidget);
     expect(find.text('편집'), findsOneWidget);
     await tester.tap(find.text('편집'));
     await tester.pumpAndSettle();
@@ -52,7 +50,7 @@ void main() {
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
     expect(store.load('default', true).tiles.map((t) => t.kind),
-        ['clock', 'agenda', 'timer']);
+        ['clock', 'battery', 'timer', 'agenda', 'weather']);
     expect(find.text('편집'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -72,10 +70,10 @@ void main() {
     tester.view.physicalSize = const Size(640, 320);
     await tester.pumpAndSettle();
     final frames = find.byType(TileFrame);
-    expect(frames, findsNWidgets(3));
+    expect(frames, findsNWidgets(5));
     final editButton = find.widgetWithText(TextButton, '편집');
     final footerTop = tester.getTopLeft(editButton).dy;
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 5; i++) {
       expect(tester.getBottomLeft(frames.at(i)).dy, lessThanOrEqualTo(footerTop));
     }
     final start = find.widgetWithIcon(IconButton, Icons.play_arrow);

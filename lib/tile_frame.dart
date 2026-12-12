@@ -64,7 +64,8 @@ class _TileFrameState extends State<TileFrame>{
       onLongPressEnd:(_){if(moving)end(null);},
       onLongPressCancel:(){if(moving)cancel();},
       child:Listener(onPointerCancel:(_)=>cancel(),child:DecoratedBox(decoration:BoxDecoration(color:widget.surface,borderRadius:BorderRadius.circular(widget.radius),
-        border:selected?Border.all(color:accent.withAlpha(150)):null),
+        border:selected?Border.all(color:accent,width:2)
+            :Border.all(color:Theme.of(context).colorScheme.onSurface.withAlpha(28))),
         child:LayoutBuilder(builder:(context,c){
           final inset=DeskStarterGeometry.contentInset(c.biggest);
           final target=(c.biggest.shortestSide*.28).clamp(0.0,36.0).toDouble();

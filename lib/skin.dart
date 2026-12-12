@@ -1,32 +1,103 @@
 import 'package:flutter/material.dart';
 
+/// Legacy base-skin identifiers kept for stored-value compatibility.
+/// New UI picks a [SkinMode] plus an [AccentTheme] instead; `oled` stays
+/// available as a dark variant.
 enum Skin { dark, light, oled }
 
+/// Light/dark base mode. `auto` follows the system brightness and is the
+/// default for new installs.
+enum SkinMode {
+  auto('자동'),
+  light('라이트'),
+  dark('다크');
+
+  const SkinMode(this.label);
+  final String label;
+
+  static SkinMode fromStored(String? id, {required String? legacySkin}) {
+    for (final mode in values) {
+      if (mode.name == id) return mode;
+    }
+    // Existing installs keep the brightness they already chose.
+    return switch (legacySkin) {
+      'light' || 'sage_glass' => SkinMode.light,
+      'dark' || 'oled' || 'midnight_blue' => SkinMode.dark,
+      _ => SkinMode.auto,
+    };
+  }
+}
+
+/// Point-color themes. All free; amber is the default.
+enum AccentTheme {
+  amber('amber', '앰버', Color(0xffe8a33d)),
+  mint('mint', '민트', Color(0xff5fd3b3)),
+  midnightBlue('midnight_blue', '미드나이트 블루', Color(0xff8da9e6));
+
+  const AccentTheme(this.id, this.label, this.color);
+  final String id, label;
+  final Color color;
+
+  static AccentTheme fromStored(String? id, {required String? legacySkin}) {
+    for (final accent in values) {
+      if (accent.id == id || accent.name == id) return accent;
+    }
+    // Migrate the retired premium skins: midnight blue becomes the accent of
+    // the same name, sage glass (not adopted) falls back to the closest
+    // point color on a light base.
+    return switch (legacySkin) {
+      'midnight_blue' => AccentTheme.midnightBlue,
+      'sage_glass' => AccentTheme.mint,
+      _ => AccentTheme.amber,
+    };
+  }
+}
+
 class SkinStyle {
-  const SkinStyle(this.id, this.label, this.background, this.surface, this.brightness, {this.accent = const Color(0xff86a873), this.radius = 8, this.cardOpacity = 1});
+  const SkinStyle(this.id, this.label, this.background, this.surface, this.brightness, {this.accent = const Color(0xffe8a33d), this.radius = 16, this.cardOpacity = 1});
   final String id, label;
   final Color background, surface, accent;
   final Brightness brightness;
   final double radius, cardOpacity;
+
+  /// Confirmed design tokens: dark navy-black base, minimal dark cards,
+  /// amber point. Light keeps the same layout and radius.
   static const catalog = [
-    SkinStyle('dark', '다크', Color(0xff191a1c), Color(0xff25272a), Brightness.dark),
-    SkinStyle('light', '라이트', Color(0xfff5f5f3), Color(0xffeaeae7), Brightness.light),
-    SkinStyle('oled', 'OLED', Colors.black, Color(0xff111111), Brightness.dark),
+    SkinStyle('dark', '다크', Color(0xff070b12), Color(0xff11161f), Brightness.dark),
+    SkinStyle('light', '라이트', Color(0xfff6f7f9), Color(0xffffffff), Brightness.light),
+    SkinStyle('oled', 'OLED', Colors.black, Color(0xff0a0e14), Brightness.dark),
   ];
-  static const premiumCatalog = [
-    SkinStyle('sage_glass', '세이지 글래스', Color(0xffdce8df), Color(0xfff1f6ef), Brightness.light, accent: Color(0xff739b83), radius: 16, cardOpacity: .92),
-    SkinStyle('midnight_blue', '미드나이트 블루', Color(0xff101827), Color(0xff202e43), Brightness.dark, accent: Color(0xff8da9e6), radius: 12),
-  ];
-  static const premiumProducts = {'sage_glass':'teumview_skin_sage_glass','midnight_blue':'teumview_skin_midnight_blue'};
-  static SkinStyle resolve(String? id) => catalog.firstWhere((s) => s.id == id, orElse: () => catalog.first);
-  // Only verified store entitlements may unlock a premium style.
-  static SkinStyle resolveEntitled(String? id, Set<String> verifiedProducts) {
-    for (final style in premiumCatalog) {
-      if (style.id == id && verifiedProducts.contains(premiumProducts[style.id])) return style;
-    }
-    return resolve(id);
+
+  /// Resolves any stored skin id, including the retired premium ids, to a
+  /// current base style so old installs and backups never break.
+  static SkinStyle resolve(String? id) => switch (id) {
+        'light' || 'sage_glass' => catalog[1],
+        'oled' => catalog[2],
+        _ => catalog[0],
+      };
+
+  /// Base style for a mode/accent pair. [oled] only applies on dark.
+  static SkinStyle forMode(SkinMode mode, AccentTheme accent, {required Brightness systemBrightness, bool oled = false}) {
+    final dark = switch (mode) {
+      SkinMode.dark => true,
+      SkinMode.light => false,
+      SkinMode.auto => systemBrightness == Brightness.dark,
+    };
+    final base = dark ? (oled ? catalog[2] : catalog[0]) : catalog[1];
+    return base.withAccent(accent.color);
   }
-  ThemeData theme({Color? accentOverride}) => ThemeData(useMaterial3: true, brightness: brightness, scaffoldBackgroundColor: background, colorScheme: ColorScheme.fromSeed(seedColor: accentOverride ?? accent, brightness: brightness));
+
+  SkinStyle withAccent(Color color) => SkinStyle(id, label, background, surface, brightness, accent: color, radius: radius, cardOpacity: cardOpacity);
+
+  ThemeData theme({Color? accentOverride}) {
+    final point = accentOverride ?? accent;
+    final scheme = ColorScheme.fromSeed(seedColor: point, brightness: brightness).copyWith(
+      primary: point,
+      surface: surface,
+      onSurface: brightness == Brightness.dark ? Colors.white : const Color(0xff14181f),
+    );
+    return ThemeData(useMaterial3: true, brightness: brightness, scaffoldBackgroundColor: background, colorScheme: scheme);
+  }
 }
 
 class SkinPreview extends StatelessWidget {
@@ -45,7 +116,7 @@ class SkinPreview extends StatelessWidget {
       decoration: BoxDecoration(color: style.background, borderRadius: BorderRadius.circular(8),
         border: Border.all(color: ink.withValues(alpha: 0.12))),
       child: Row(children: [
-        Expanded(flex: 3, child: tile(Text('09:41', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w400, color: ink)))),
+        Expanded(flex: 3, child: tile(Text('09:41', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w300, color: ink)))),
         const SizedBox(width: 4),
         Expanded(flex: 2, child: Column(children: [
           Expanded(child: tile(Text('18°', style: TextStyle(fontSize: 11, color: ink)))),

@@ -23,11 +23,10 @@ const wallpapers = {
 
 String? panelWall(BoardStore store, String id, bool desk) {
   final saved = PanelAppearance(store, id).wall;
-  return wallpapers.containsKey(saved)
-      ? saved
-      : desk
-          ? 'sage'
-          : null;
+  // Only an explicitly stored wallpaper is used. New panels seed 'none'
+  // and fall back to the confirmed theme background; existing panels
+  // keep whatever wall they already stored.
+  return wallpapers.containsKey(saved) ? saved : null;
 }
 
 String? standbyTarget(BoardStore store, int hour) {
@@ -163,11 +162,12 @@ class _PanelDisplayState extends State<PanelDisplay> {
                                     id,
                                   ).face(t.id, t.kind, preview: skin)
                                 : null;
-                        final ink = style?.inkOn(
+                        final baseTheme = skin?.theme() ?? Theme.of(context);
+                        final ink = style?.inkFor(baseTheme.brightness,
                             photo != null ? const Color(0xff505050) : bg);
                         final theme = ink == null
-                            ? Theme.of(context)
-                            : ThemeData(
+                            ? baseTheme
+                            : baseTheme.copyWith(
                                 brightness: ink.computeLuminance() > .5
                                     ? Brightness.dark
                                     : Brightness.light,
@@ -188,9 +188,10 @@ class _PanelDisplayState extends State<PanelDisplay> {
                             padding: EdgeInsets.all(inset),
                             decoration: BoxDecoration(
                               color:
-                                  style?.surface ?? theme.colorScheme.surface,
-                              borderRadius: BorderRadius.circular(
-                                skin?.radius ?? 16,
+                                  style?.surfaceOn(baseTheme.brightness) ?? theme.colorScheme.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: theme.colorScheme.onSurface.withAlpha(28),
                               ),
                             ),
                             child: redact &&

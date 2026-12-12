@@ -8,8 +8,9 @@ import 'dart:async';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'dart:io';
 import 'custom_skin.dart';
+import 'onboarding.dart';
 import 'skin.dart';
-export 'skin.dart' show Skin;
+export 'skin.dart' show Skin, SkinMode, AccentTheme;
 import 'layout.dart';
 import 'panel_display.dart';
 import 'panel_appearance.dart';
@@ -62,8 +63,11 @@ class Teumview extends StatefulWidget {
   State<Teumview> createState() => _TeumviewState();
 }
 
-class _TeumviewState extends State<Teumview> {
-  late Skin skin = Skin.values.firstWhere((s) => s.name == widget.prefs.getString('skin'), orElse: () => Skin.dark);
+class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
+  late SkinMode mode = SkinMode.fromStored(widget.prefs.getString('theme_mode'), legacySkin: widget.prefs.getString('skin'));
+  late AccentTheme accentTheme = AccentTheme.fromStored(widget.prefs.getString('accent_theme'), legacySkin: widget.prefs.getString('skin'));
+  late bool oled = widget.prefs.getString('skin') == 'oled';
+  late bool onboardingDone = widget.prefs.getBool('onboarding_seen') == true;
   late bool night = widget.prefs.getBool('night') ?? false;
   Timer? nightTimer;
   late CustomSkin custom=CustomSkin.decode(widget.prefs.getString('custom_skin')); 
@@ -81,31 +85,35 @@ class _TeumviewState extends State<Teumview> {
   late bool burnin=widget.prefs.getBool('burnin')??false;
   late bool awake = widget.prefs.getBool('awake') ?? false;
   @override
-  void initState() { super.initState(); applyBrightness(); WakelockPlus.toggle(enable: awake); nightTimer=Timer.periodic(const Duration(minutes:1),(_){if(mounted&&night)setState((){});}); }
-  @override void dispose(){nightTimer?.cancel();super.dispose();}
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); applyBrightness(); WakelockPlus.toggle(enable: awake); nightTimer=Timer.periodic(const Duration(minutes:1),(_){if(mounted&&night)setState((){});}); }
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);nightTimer?.cancel();super.dispose();}
+  @override void didChangePlatformBrightness(){if(mounted&&mode==SkinMode.auto)setState((){});}
+  void setMode(SkinMode value){setState(()=>mode=value);widget.prefs.setString('theme_mode',value.name);if(value!=SkinMode.auto)widget.prefs.setString('skin',value==SkinMode.dark&&oled?'oled':value.name);}
+  void setAccent(AccentTheme value){setState(()=>accentTheme=value);widget.prefs.setString('accent_theme',value.id);}
+  Future<void> applyOnboarding(OnboardingResult result) async {
+    await widget.prefs.setString('onboarding_template',result.template);
+    await widget.prefs.setString('dock_orientation',result.dock);
+    await widget.prefs.setBool('awake',result.awake);
+    await widget.prefs.setBool('onboarding_seen',true);
+    if(!onboardingDone&&result.template=='work'&&store.ids.contains('planner'))await store.select('planner');
+    if(!mounted)return;
+    setState((){awake=result.awake;onboardingDone=true;revision++;});
+    WakelockPlus.toggle(enable:result.awake);
+  }
   @override
   Widget build(BuildContext context) {
-    final activeSkin=night&&isNight(DateTime.now().hour,22,7)?Skin.oled:skin;
     final isNightActive=night&&isNight(DateTime.now().hour,22,7);
     final effective=isNightActive?const CustomSkin():custom;
-    final style = effective.apply(SkinStyle.resolve(activeSkin.name));
+    final base=isNightActive?SkinStyle.resolve('oled'):SkinStyle.forMode(mode,accentTheme,systemBrightness:WidgetsBinding.instance.platformDispatcher.platformBrightness,oled:oled);
+    final style = effective.apply(base);
     final surface = style.surface;
-    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: Builder(builder: (context) => Dashboard(key:ValueKey(revision), prefs: widget.prefs, surface: surface.withOpacity(style.cardOpacity), radius:style.radius, photo:effective.photo, blackout:isNightActive, burnin:burnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
+    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: !onboardingDone ? Builder(builder: (context) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode, onFinished: applyOnboarding)) : Builder(builder: (context) => Dashboard(key:ValueKey(revision), prefs: widget.prefs, surface: surface.withOpacity(style.cardOpacity), radius:style.radius, photo:effective.photo, blackout:isNightActive, burnin:burnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
 SwitchListTile(title:const Text('저전력 모드'),subtitle:const Text('시계 갱신을 분 단위로 변경'),value:lowPower,onChanged:(v){setState(()=>lowPower=v);update((){});widget.prefs.setBool('low_power',v);}),
 ListTile(title:Text(brightness==null?'시스템 밝기':'화면 밝기 ${(brightness!*100).round()}%'),subtitle:Slider(min:0.05,max:1,value:brightness??0.5,onChanged:(v){setState(()=>brightness=v);update((){});},onChangeEnd:(v)async{await widget.prefs.setDouble('brightness',v);await applyBrightness();}),trailing:IconButton(tooltip:'시스템 밝기 복원',icon:const Icon(Icons.restart_alt),onPressed:()async{setState(()=>brightness=null);update((){});await widget.prefs.remove('brightness');await applyBrightness();})), const SettingsSection('스킨'),ListTile(title:const Text('사용자 스킨'),onTap:()async{final result=await showModalBottomSheet<CustomSkin>(context:context,isScrollControlled:true,builder:(_)=>CustomSkinEditor(initial:custom));if(result!=null&&mounted){await widget.prefs.setString('custom_skin',result.encode());if(mounted)setState(()=>custom=result);}}), const SettingsSection('화면 보호'),ListTile(leading:const Icon(Icons.bedtime_outlined),title:const Text('충전·대기 화면'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>StandbySettings(store:store)))),SwitchListTile(title:const Text('번인 완화 위치 이동'),value:burnin,onChanged:(v){setState(()=>burnin=v);update((){});widget.prefs.setBool('burnin',v);}), const SettingsSection('외부 연동'),ListTile(title:const Text('Google Calendar'),subtitle:const Text('읽기 전용 · 일정 연동'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CalendarSettingsPage(prefs:widget.prefs)))), const SettingsSection('데이터 관리'),ListTile(title:const Text('백업 파일 저장'),onTap:()async{try{final personal=await showDialog<bool>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('백업할 항목'),children:[
  SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,false),child:const Text('구성·디자인만 저장')),
  SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,true),child:const Text('개인 작성 내용과 사진도 포함'))]));
  if(personal==null)return;
- final raw=await FileBackup(store).export(includePersonal:personal);await FilePicker.platform.saveFile(fileName:'teumview_backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:Uint8List.fromList(utf8.encode(raw)));}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('백업 실패')));}}), ListTile(title:const Text('백업 파일 복원'),onTap:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('현재 설정을 덮어쓸까요?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('복원'))]));if(confirmed!=true||!context.mounted)return;try{final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json']);if(result==null)return;final path=result.files.single.path;if(path==null)throw const FormatException();final file=File(path);if(await file.length()>FileBackup.maxBytes*2)throw const FormatException();await FileBackup(store).restore(await file.readAsString());if(!mounted)return;setState((){revision++;brightness=widget.prefs.getDouble('brightness');lowPower=widget.prefs.getBool('low_power')??false;custom=CustomSkin.decode(widget.prefs.getString('custom_skin'));skin=Skin.values.firstWhere((s)=>s.name==widget.prefs.getString('skin'),orElse:()=>Skin.dark);night=widget.prefs.getBool('night')??false;awake=widget.prefs.getBool('awake')??false;burnin=widget.prefs.getBool('burnin')??false;});await applyBrightness();WakelockPlus.toggle(enable:awake);if(context.mounted)Navigator.pop(context);}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('복원 실패')));}}), const SettingsSection('기본 스킨'),for (final option in Skin.values) RadioListTile<Skin>(title: Text(SkinStyle.resolve(option.name).label), secondary: SkinPreview(style: SkinStyle.resolve(option.name)), value: option, groupValue: skin, onChanged: (value) { if (value == null) return; setState(() => skin = value); update(() {}); widget.prefs.setString('skin', value.name); }), const SettingsSection('프리미엄 스킨'),for (final premium in SkinStyle.premiumCatalog)
-  ListTile(
-    leading: SkinPreview(style: premium),
-    title: Text(premium.label),
-    subtitle: const Text('전체 화면 미리보기'),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => Theme(data:premium.theme(),child:Scaffold(appBar:AppBar(title:Text('${premium.label} · 내 패널 미리보기')),body:SafeArea(child:PanelDisplay(store:store,id:store.active,skin:premium)))),
-    )),
-  ),
+ final raw=await FileBackup(store).export(includePersonal:personal);await FilePicker.platform.saveFile(fileName:'teumview_backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:Uint8List.fromList(utf8.encode(raw)));}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('백업 실패')));}}), ListTile(title:const Text('백업 파일 복원'),onTap:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('현재 설정을 덮어쓸까요?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('복원'))]));if(confirmed!=true||!context.mounted)return;try{final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json']);if(result==null)return;final path=result.files.single.path;if(path==null)throw const FormatException();final file=File(path);if(await file.length()>FileBackup.maxBytes*2)throw const FormatException();await FileBackup(store).restore(await file.readAsString());if(!mounted)return;setState((){revision++;brightness=widget.prefs.getDouble('brightness');lowPower=widget.prefs.getBool('low_power')??false;custom=CustomSkin.decode(widget.prefs.getString('custom_skin'));mode=SkinMode.fromStored(widget.prefs.getString('theme_mode'),legacySkin:widget.prefs.getString('skin'));accentTheme=AccentTheme.fromStored(widget.prefs.getString('accent_theme'),legacySkin:widget.prefs.getString('skin'));oled=widget.prefs.getString('skin')=='oled';night=widget.prefs.getBool('night')??false;awake=widget.prefs.getBool('awake')??false;burnin=widget.prefs.getBool('burnin')??false;});await applyBrightness();WakelockPlus.toggle(enable:awake);if(context.mounted)Navigator.pop(context);}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('복원 실패')));}}), const SettingsSection('화면 모드'),for (final option in SkinMode.values) RadioListTile<SkinMode>(title: Text(option.label), secondary: SkinPreview(style: SkinStyle.forMode(option, accentTheme, systemBrightness: WidgetsBinding.instance.platformDispatcher.platformBrightness, oled: oled)), value: option, groupValue: mode, onChanged: (value) { if (value == null) return; setMode(value); update(() {}); }), SwitchListTile(title: const Text('OLED 블랙'), subtitle: const Text('다크 모드에서 배경을 완전한 검정으로'), value: oled, onChanged: (value) { setState(() => oled = value); update(() {}); widget.prefs.setString('skin', value ? 'oled' : (mode == SkinMode.light ? 'light' : 'dark')); }), const SettingsSection('포인트 색상'),for (final option in AccentTheme.values) RadioListTile<AccentTheme>(title: Text(option.label), secondary: CircleAvatar(radius: 10, backgroundColor: option.color), value: option, groupValue: accentTheme, onChanged: (value) { if (value == null) return; setAccent(value); update(() {}); }), ListTile(leading: const Icon(Icons.restart_alt), title: const Text('온보딩 다시 보기'), onTap: () async { final result = await Navigator.push<OnboardingResult>(context, MaterialPageRoute(builder: (_) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode))); if (result != null && mounted) { await applyOnboarding(result); update(() {}); } }),
 const SettingsSection('화면 유지'),SwitchListTile(title: const Text('야간 OLED 모드 (22:00–07:00)'),value:night,onChanged:(value){setState(()=>night=value);update((){});widget.prefs.setBool('night',value);}), SwitchListTile(title: const Text('화면 항상 켜기'), value: awake, onChanged: (value) { setState(() => awake = value); update(() {}); widget.prefs.setBool('awake', value); WakelockPlus.toggle(enable: value); })]))))))));
   }
 }
@@ -153,13 +161,13 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
   Future<void> previewSet() async {
     final choice=await showModalBottomSheet<SkinStyle>(context:context,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
-      for(final style in [...freePanelSets,...SkinStyle.premiumCatalog])ListTile(
-        leading:SkinPreview(style:style),title:Text(style.label),subtitle:freePanelSets.contains(style)?null:const Text('프리미엄 미리보기'),
+      for(final style in freePanelSets)ListTile(
+        leading:SkinPreview(style:style),title:Text(style.label),
         onTap:()=>Navigator.pop(ctx,style))])));
     if(choice==null || !mounted)return;
     final panel=active;
     final apply=await Navigator.push<bool>(context,MaterialPageRoute(builder:(ctx)=>Theme(data:choice.theme(),child:Scaffold(
-      appBar:AppBar(title:Text(choice.label),actions:[if(freePanelSets.contains(choice))TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('적용'))]),
+      appBar:AppBar(title:Text(choice.label),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('적용'))]),
       body:SafeArea(child:PanelDisplay(store:store,id:panel,skin:choice))))));
     if(apply==true && mounted){
       await PanelAppearance(store,panel).apply(choice);
@@ -320,6 +328,39 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   void commit(bool wide,Board? b){if(b!=null&&b.encode()==boards[wide]!.encode())return;if(b==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('배치 공간이 부족하거나 다른 위젯과 겹칩니다.'),duration:Duration(seconds:1)));return;}undo[wide]!.add(boards[wide]!);redo[wide]!.clear();save(wide,b);}
   void history(bool wide,bool back){final from=(back?undo:redo)[wide]!;final to=(back?redo:undo)[wide]!;if(from.isEmpty)return;to.add(boards[wide]!);save(wide,from.removeLast());}
   void add(bool wide,String kind){final b=boards[wide]!;for(var y=0;y<b.rows;y++){for(var x=0;x<b.cols;x++){final t=Tile(DateTime.now().microsecondsSinceEpoch.toString(),kind,x,y,b.desk?8:2,b.desk?5:2);final next=b.put(t);if(next!=null){commit(wide,next);return;}}}ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('위젯을 추가할 공간이 없습니다.')));}
+  /// Duplicate the selected card into the first free slot, copying its
+  /// content and style. Undo restores the previous board.
+  void duplicateTile(bool wide, Tile tile) {
+    final b = boards[wide]!;
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    for (var y = 0; y < b.rows; y++) {
+      for (var x = 0; x < b.cols; x++) {
+        final copy = Tile(id, tile.kind, x, y, tile.w, tile.h);
+        final next = b.put(copy);
+        if (next != null) {
+          for (final prefix in ['content_', 'content_style_']) {
+            final value = widget.prefs.getString('$prefix${tile.id}');
+            if (value != null) widget.prefs.setString('$prefix$id', value);
+          }
+          commit(wide, next);
+          setState(() => selected = id);
+          return;
+        }
+      }
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('복제할 공간이 없습니다.')));
+  }
+  /// Hide = remove from this panel; 실행 취소 brings it back. Content and
+  /// style keys are kept so undo restores the card as it was.
+  void hideTile(bool wide, Tile tile) {
+    commit(wide, boards[wide]!.remove(tile.id));
+    setState(() => selected = null);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('${widgetLabels[tile.kind] ?? tile.kind} 카드를 숨겼어요.'),
+      action: SnackBarAction(label: '실행 취소', onPressed: () => history(wide, true)),
+    ));
+  }
   void finishEditing() {
     setState(() {
       editing = false;
@@ -357,8 +398,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
   Widget frame(Tile t,Board board,bool wide,double cw,double ch){
     final style=readStyle(t,board.desk);
+    final brightness=Theme.of(context).brightness;
     final face=DashboardContent(key:ValueKey(t.id),tile:t,prefs:widget.prefs,now:now,editing:editing||standby,
-      deskStyle:style,deskInk:style?.inkOn(backdrop(context,board.desk)));
+      deskStyle:style,deskInk:style?.inkFor(brightness,backdrop(context,board.desk)));
     final offset = DeskStarterGeometry.cardOffset(
       starter: board.desk && active == 'default' &&
           widget.prefs.getString('board_template_$active') == 'deskStart',
@@ -366,8 +408,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     );
     return Positioned(key:ValueKey(t.id),left:t.x*cw,top:t.y*ch,width:t.w*cw,height:t.h*ch,
       child:Padding(padding:EdgeInsets.only(top:offset),
-      child:TileFrame(editing:editing,selected:selected==t.id,surface:style?.surface??widget.surface,
-        radius:style!=null?16:widget.radius,content:style==null?face:Theme(data:ThemeData(brightness:style.inkOn(backdrop(context,board.desk)).computeLuminance()>.5?Brightness.dark:Brightness.light),child:face),
+      child:TileFrame(editing:editing,selected:selected==t.id,surface:style?.surfaceOn(brightness)??widget.surface,
+        radius:16,content:style==null?face:Theme(data:Theme.of(context).copyWith(brightness:style.inkFor(brightness,backdrop(context,board.desk)).computeLuminance()>.5?Brightness.dark:Brightness.light),child:face),
         select:()=>beginEdit(t.id),
         preview:(delta,edge)=>setState(()=>preview=delta==null?null:dragTile(t,delta,cw,ch,edge)),
         commit:(delta,edge)=>commit(wide,boards[wide]!.put(dragTile(t,delta,cw,ch,edge))))));
@@ -423,9 +465,36 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         onLongPress:()=>beginEdit(),child:Stack(fit:StackFit.expand,children:[
         if(editing) for(var y=0;y<b.rows;y+=b.desk?4:1)for(var x=0;x<b.cols;x+=b.desk?4:1) Positioned(left:x*cw,top:y*ch,width:cw*(b.desk?4:1),height:ch*(b.desk?4:1),child:IgnorePointer(child:Container(margin:const EdgeInsets.all(2),decoration:BoxDecoration(border:Border.all(color:Theme.of(context).dividerColor.withAlpha(60)))))),
         for(final t in b.tiles) frame(t,b,wide,cw,ch),
-        if(editing&&preview!=null&&preview!.w>0&&preview!.h>0) Positioned(left:preview!.x*cw,top:preview!.y*ch,width:preview!.w*cw,height:preview!.h*ch,child:IgnorePointer(child:Container(decoration:BoxDecoration(color:(b.fits(preview!)?Colors.green:Colors.red).withAlpha(45),border:Border.all(color:b.fits(preview!)?Colors.green:Colors.red,width:2)))))
+        if(editing&&preview!=null&&preview!.w>0&&preview!.h>0) Positioned(left:preview!.x*cw,top:preview!.y*ch,width:preview!.w*cw,height:preview!.h*ch,child:IgnorePointer(child:Container(decoration:BoxDecoration(color:(b.fits(preview!)?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.error).withAlpha(45),border:Border.all(color:b.fits(preview!)?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.error,width:2)))))
       ]));
-    }))) ]),
+    }))),
+      if(editing) Material(color:Theme.of(context).colorScheme.surface,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        if(current!=null) SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+          const SizedBox(width:8),
+          Text(widgetLabels[current.kind]??current.kind,style:Theme.of(context).textTheme.labelLarge),
+          const SizedBox(width:8),
+          if(deskDesigns.containsKey(current.kind)) TextButton.icon(onPressed:()=>customize(current,b.desk),icon:const Icon(Icons.palette_outlined,size:18),label:const Text('설정')),
+          TextButton.icon(onPressed:()=>duplicateTile(wide,current),icon:const Icon(Icons.copy_outlined,size:18),label:const Text('복제')),
+          TextButton.icon(onPressed:()=>hideTile(wide,current),icon:const Icon(Icons.visibility_off_outlined,size:18),label:const Text('숨기기')),
+          TextButton.icon(onPressed:(){commit(wide,b.remove(current.id));setState(()=>selected=null);},icon:const Icon(Icons.delete_outline,size:18),label:const Text('삭제')),
+          const SizedBox(width:8),
+        ])),
+        SizedBox(height:72,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:8,vertical:6),children:[
+          for(final kind in widgetKinds) Padding(padding:const EdgeInsets.only(right:8),child:InkWell(
+            borderRadius:BorderRadius.circular(12),
+            onTap:()=>add(wide,kind),
+            child:Container(width:76,decoration:BoxDecoration(
+              color:Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius:BorderRadius.circular(12),
+              border:Border.all(color:Theme.of(context).colorScheme.onSurface.withAlpha(28))),
+              child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+                Icon(WidgetPicker.icons[kind]??Icons.widgets_outlined,size:20,color:Theme.of(context).colorScheme.primary),
+                const SizedBox(height:4),
+                Text(widgetLabels[kind]??kind,maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelSmall),
+              ])))),
+        ])),
+      ])),
+    ]),
       if (!editing && !standby && starter)
         Positioned(
           left: 10,
@@ -441,7 +510,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             ),
           ),
         ),
-      if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:7,height:7,margin:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Colors.white:Colors.grey,boxShadow:const [BoxShadow(blurRadius:2)]))])))),
+      if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:7,height:7,margin:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.onSurface.withAlpha(90),boxShadow:const [BoxShadow(blurRadius:2)]))])))),
       if(standby)GestureDetector(behavior:HitTestBehavior.opaque,onTap:(){resetIdle();setState(()=>standby=false);},child:PanelDisplay(store:store,standby:true)),
     ]);
   }))]))));
@@ -497,8 +566,8 @@ class SettingsSection extends StatelessWidget {
   Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.fromLTRB(16,20,16,6),child:Align(alignment:Alignment.centerLeft,child:Text(label,style:Theme.of(context).textTheme.labelLarge?.copyWith(color:Theme.of(context).colorScheme.primary,fontWeight:FontWeight.w600))));
 }
 
-class PremiumSkinDemo extends StatelessWidget {
-  const PremiumSkinDemo({super.key, required this.style});
+class SkinDemo extends StatelessWidget {
+  const SkinDemo({super.key, required this.style});
 
   final SkinStyle style;
 

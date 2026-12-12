@@ -25,54 +25,68 @@ class Board {
   }
   static Board defaults(bool wide)=>wide?Board(8,4,const [Tile('clock','clock',0,0,5,4),Tile('date','date',5,0,3,2)]):Board(4,8,const [Tile('clock','clock',0,0,4,4),Tile('date','date',0,4,4,2)]);
   static Board preset(bool wide, String kind) {
-    if (kind == 'deskStart') {
+    // Confirmed 2026-12-12 layouts. These only seed new/default panels;
+    // stored boards are never rearranged.
+    if (kind == 'deskStart' || kind == 'desk') {
       return wide
           ? Board(40, 20, const [
-              Tile('preset_clock', 'clock', 1, 1, 20, 16),
-              Tile('preset_agenda', 'agenda', 22, 1, 17, 8),
-              Tile('preset_timer', 'timer', 22, 10, 17, 7),
+              Tile('preset_clock', 'clock', 1, 1, 19, 12),
+              Tile('preset_battery', 'battery', 1, 14, 9, 5),
+              Tile('preset_timer', 'timer', 11, 14, 9, 5),
+              Tile('preset_agenda', 'agenda', 21, 1, 18, 9),
+              Tile('preset_weather', 'weather', 21, 11, 18, 8),
             ], desk: true)
           : Board(20, 40, const [
-              Tile('preset_clock', 'clock', 1, 4, 18, 12),
-              Tile('preset_agenda', 'agenda', 1, 16, 18, 9),
-              Tile('preset_timer', 'timer', 1, 25, 18, 10),
+              Tile('preset_clock', 'clock', 1, 1, 18, 11),
+              Tile('preset_weather', 'weather', 1, 13, 9, 5),
+              Tile('preset_battery', 'battery', 10, 13, 9, 5),
+              Tile('preset_agenda', 'agenda', 1, 19, 18, 9),
+              Tile('preset_timer', 'timer', 1, 29, 18, 9),
             ], desk: true);
     }
-    if (['planner','focus','sleep'].contains(kind)) {
-      final entries = switch (kind) {
-        'planner' => ['agenda','tasks','memo'],
-        'focus' => ['timer','tasks'],
-        _ => ['clock','battery'],
-      };
-      final tiles = <Tile>[];
-      for (final (i, face) in entries.indexed) {
-        final rect = wide
-            ? (i == 0 ? [1, 2, 22, 16] : [24, 2 + (i-1)*9, 15, entries.length == 2 ? 16 : 7])
-            : (i == 0 ? [1, 2, 18, 16] : [1, 20 + (i-1)*10, 18, entries.length == 2 ? 16 : 9]);
-        tiles.add(Tile('preset_$face', face, rect[0], rect[1], rect[2], rect[3]));
-      }
-      return Board(wide ? 40 : 20, wide ? 20 : 40, tiles, desk: true);
+    if (kind == 'planner') {
+      return wide
+          ? Board(40, 20, const [
+              Tile('preset_agenda', 'agenda', 1, 1, 22, 11),
+              Tile('preset_memo', 'memo', 1, 13, 22, 6),
+              Tile('preset_tasks', 'tasks', 24, 1, 15, 18),
+            ], desk: true)
+          : Board(20, 40, const [
+              Tile('preset_agenda', 'agenda', 1, 1, 18, 14),
+              Tile('preset_memo', 'memo', 1, 16, 18, 7),
+              Tile('preset_tasks', 'tasks', 1, 24, 18, 15),
+            ], desk: true);
+    }
+    if (kind == 'focus') {
+      return wide
+          ? Board(40, 20, const [
+              Tile('preset_timer', 'timer', 1, 1, 22, 18),
+              Tile('preset_tasks', 'tasks', 24, 1, 15, 12),
+              Tile('preset_agenda', 'agenda', 24, 14, 15, 5),
+            ], desk: true)
+          : Board(20, 40, const [
+              Tile('preset_timer', 'timer', 1, 1, 18, 18),
+              Tile('preset_tasks', 'tasks', 1, 20, 18, 11),
+              Tile('preset_agenda', 'agenda', 1, 32, 18, 6),
+            ], desk: true);
+    }
+    if (kind == 'sleep') {
+      return wide
+          ? Board(40, 20, const [
+              Tile('preset_clock', 'clock', 1, 2, 22, 16),
+              Tile('preset_battery', 'battery', 24, 2, 15, 16),
+            ], desk: true)
+          : Board(20, 40, const [
+              Tile('preset_clock', 'clock', 1, 2, 18, 16),
+              Tile('preset_battery', 'battery', 1, 20, 18, 16),
+            ], desk: true);
     }
     final kinds = switch(kind) {
       'work' => ['clock','agenda','tasks','memo'],
-      'desk' => ['clock','weather','battery','calendar'],
       'photo' => ['photo','clock','date','dday'],
       _ => <String>[],
     };
     if(kinds.isEmpty) return defaults(wide);
-    if (kind == 'desk') {
-      return wide ? Board(40, 20, const [
-        Tile('preset_clock', 'clock', 1, 1, 20, 11),
-        Tile('preset_weather', 'weather', 2, 13, 9, 5),
-        Tile('preset_battery', 'battery', 12, 13, 9, 5),
-        Tile('preset_calendar', 'calendar', 23, 2, 15, 16),
-      ],desk:true) : Board(20, 40, const [
-        Tile('preset_clock', 'clock', 1, 3, 18, 10),
-        Tile('preset_weather', 'weather', 1, 15, 9, 4),
-        Tile('preset_battery', 'battery', 11, 15, 8, 4),
-        Tile('preset_calendar', 'calendar', 1, 20, 18, 14),
-      ],desk:true);
-    }
     return Board(wide?8:4,wide?4:8,[
       for(var i=0;i<kinds.length;i++)
         Tile('preset_${kinds[i]}',kinds[i],wide?(i%2)*4:0,wide?(i~/2)*2:i*2,4,2),

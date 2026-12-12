@@ -67,8 +67,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
     );
     return LayoutBuilder(builder: (context, size) {
       if (studio && size.maxHeight >= 98 && size.maxWidth >= 163) {
-        final accent = theme.brightness == Brightness.dark
-            ? const Color(0xffb8dcc6) : const Color(0xff315b45);
+        final accent = colors.primary;
         return ListView(padding: const EdgeInsets.symmetric(horizontal: 5), children: [
           Row(children: [
             Icon(Icons.calendar_today_outlined, size: 15, color: accent),
@@ -128,8 +127,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
         if (events.isEmpty)
           Align(alignment: Alignment.centerLeft, child: !widget.editing && (!connected || !selected)
               ? TextButton(onPressed: openSettings,
-                  style: studio ? TextButton.styleFrom(foregroundColor: theme.brightness == Brightness.dark
-                    ? const Color(0xffb8dcc6) : const Color(0xff315b45)) : null,
+                  style: TextButton.styleFrom(foregroundColor: colors.primary),
                   child: Text(emptyText))
               : Text(emptyText, style: theme.textTheme.bodyMedium))
         else for (var i = 0; i < events.length; i++)

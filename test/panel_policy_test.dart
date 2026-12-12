@@ -68,7 +68,7 @@ void main() {
       final s = BoardStore(await SharedPreferences.getInstance());
       await s.initialize();
       final b = s.load('planner', true);
-      final memo = b.tiles.last;
+      final memo = b.tiles.firstWhere((t) => t.kind == 'memo');
       await s.prefs.setString('content_${memo.id}', '주간 회의');
       final view = PanelAppearance(s, 'planner');
       final before = s.export(includePersonal: true);
@@ -95,7 +95,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final s = BoardStore(await SharedPreferences.getInstance());
     await s.initialize();
-    final memo = s.load('planner', true).tiles.last;
+    final memo = s.load('planner', true).tiles.firstWhere((t) => t.kind == 'memo');
     await s.prefs.setString('content_${memo.id}', '비공개 일정 제목');
     await tester.pumpWidget(
       MaterialApp(

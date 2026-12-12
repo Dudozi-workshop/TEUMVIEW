@@ -18,14 +18,16 @@ class _DeskStyleSheetState extends State<DeskStyleSheet>{
   @override Widget build(BuildContext context){
     final options=deskDesigns[widget.kind]!;
     final groups=widget.kind=='clock'?{
-      '디지털':['light','segment'],'아날로그':['twelve','four'],'그래픽':['flip','orbit']
+      '디지털':['light','segment'],
+      '플립':['flipAmber','flipWhite','flip','deck','studio'],
+      '아날로그':['twelve','four'],'그래픽':['orbit']
     }:{widget.kind=='calendar'?'보기':'디자인':options.keys.toList()};
     final header=Row(children:[const Expanded(child:Text('카드 꾸미기',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),
         if(widget.previewPanel!=null)IconButton(tooltip:'패널에서 미리보기',onPressed:()=>widget.previewPanel!(style),icon:const Icon(Icons.fullscreen)),
         IconButton(tooltip:'취소',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close)),
         FilledButton(onPressed:()=>Navigator.pop(context,style),child:const Text('적용'))]);
     final preview=Container(height:108,decoration:BoxDecoration(color:widget.wall,borderRadius:BorderRadius.circular(14)),
-        padding:const EdgeInsets.all(10),child:DecoratedBox(decoration:BoxDecoration(color:style.surface,
+        padding:const EdgeInsets.all(10),child:DecoratedBox(decoration:BoxDecoration(color:style.surfaceOn(Theme.of(context).brightness),
           borderRadius:BorderRadius.circular(12)),child:Padding(padding:const EdgeInsets.all(7),child:widget.preview(style))));
     final controls=ListView(padding:const EdgeInsets.symmetric(horizontal:4),children:[
       for(final group in groups.entries)...[const SizedBox(height:12),Text(group.key),
@@ -33,7 +35,7 @@ class _DeskStyleSheetState extends State<DeskStyleSheet>{
           selected:style.design==id,onSelected:(_)=>change(design:id))])],
       const SizedBox(height:12),const Text('배경색'),
       Wrap(spacing:4,children:[for(final (i,color) in deskColors.indexed)
-        IconButton(tooltip:const ['아이보리','세이지','하늘','살구','차콜'][i],onPressed:()=>change(color:color),
+        IconButton(tooltip:const ['네이비 카드','흰 카드','짙은 네이비','앰버','민트'][i],onPressed:()=>change(color:color),
           icon:CircleAvatar(backgroundColor:Color(color),child:style.rgb==color?Icon(Icons.check,
             color:Color(color).computeLuminance()>.32?Colors.black:Colors.white):null)),
         SizedBox(width:115,child:TextFormField(key:ValueKey(style.rgb),initialValue:style.rgb.toRadixString(16).substring(2).toUpperCase(),

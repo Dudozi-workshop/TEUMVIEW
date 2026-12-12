@@ -24,4 +24,4 @@ These are debug-signed QA artifacts, not production releases. GitHub sign-in may
 - Configure production OAuth and signing, verify weather service commercial terms, privacy disclosures and target SDK.
 - Build signed AAB, run device QA and Play testing, prepare listing assets.
 
-See `docs/release_setup.md`, `docs/google_calendar_setup.md` and `docs/release_gate.md`. Package ID com.dudozi.teumview is approved; Play developer account ready. Two premium skin previews and three presets are implemented; production billing and entitlement validation are beta release gates. iOS is post-beta. See docs/beta_release_checklist.md.
+See `docs/release_setup.md`, `docs/google_calendar_setup.md` and `docs/release_gate.md`. Package ID com.dudozi.teumview is approved; Play developer account ready. The app is completely free (decided 2026-12-12): light/dark/auto mode with amber, mint, and midnight-blue accent themes, no billing or locked skins. iOS is post-beta. See docs/beta_release_checklist.md.
