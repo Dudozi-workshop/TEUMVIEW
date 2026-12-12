@@ -6,7 +6,11 @@ import 'board_store.dart';
 import 'desk_cards.dart';
 import 'skin.dart';
 
-const freePanelSets = [
+/// Legacy panel design sets (sage/paper/forest/moon). They are no longer
+/// offered for new selection after the 2026-12-12 design finalization;
+/// this list only maps already-applied panel data so existing panels keep
+/// rendering instead of breaking.
+const legacyPanelSets = [
   SkinStyle(
     'sage',
     '세이지',
@@ -58,37 +62,19 @@ class PanelAppearance {
     return value is String ? value : null;
   }
 
-  DeskStyle face(String tile, String kind, {SkinStyle? preview}) {
+  DeskStyle face(String tile, String kind) {
     final raw = store.prefs.getString('content_style_$tile');
     final base = DeskStyle.read(kind, raw);
     final data = saved;
     final inputs = data['inputs'];
     final applied =
         inputs is Map && inputs.containsKey(tile) && inputs[tile] == raw
-            ? freePanelSets.where((s) => s.id == data['wall']).firstOrNull
+            ? legacyPanelSets.where((s) => s.id == data['wall']).firstOrNull
             : null;
-    final color = preview?.surface ?? applied?.surface;
+    final color = applied?.surface;
     return color == null
         ? base
         : DeskStyle(base.design, color.toARGB32(), base.opacity);
   }
 
-  Future<void> apply(SkinStyle style) async {
-    if (!freePanelSets.contains(style)) throw ArgumentError('Unknown free set');
-    final inputs = <String, String?>{};
-    for (final wide in [false, true]) {
-      for (final t in store
-          .load(id, wide)
-          .tiles
-          .where((t) => deskDesigns.containsKey(t.kind))) {
-        inputs[t.id] = store.prefs.getString('content_style_${t.id}');
-      }
-    }
-    if (!await store.prefs.setString(
-      'board_set_$id',
-      jsonEncode({'wall': style.id, 'inputs': inputs}),
-    )) throw StateError('Save failed');
-    await store.prefs.remove('board_wall_$id');
-    await store.prefs.remove('board_photo_$id');
-  }
 }

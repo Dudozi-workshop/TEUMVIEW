@@ -160,26 +160,12 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       for(final e in {...BoardStore.templates,'empty':'빈 패널'}.entries) ListTile(title:Text(e.value),onTap:()=>Navigator.pop(ctx,e.key))])));
     if(choice!=null && mounted){await store.create(template:choice);if(mounted)await switchBoard(store.active);}
   }
-  Future<void> previewSet() async {
-    final choice=await showModalBottomSheet<SkinStyle>(context:context,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
-      for(final style in freePanelSets)ListTile(
-        leading:SkinPreview(style:style),title:Text(style.label),
-        onTap:()=>Navigator.pop(ctx,style))])));
-    if(choice==null || !mounted)return;
-    final panel=active;
-    final apply=await Navigator.push<bool>(context,MaterialPageRoute(builder:(ctx)=>Theme(data:choice.theme(),child:Scaffold(
-      appBar:AppBar(title:Text(choice.label),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('적용'))]),
-      body:SafeArea(child:PanelDisplay(store:store,id:panel,skin:choice))))));
-    if(apply==true && mounted){
-      await PanelAppearance(store,panel).apply(choice);
-      if(mounted)setState((){});
-    }
-  }
   Future<void> wallPicker()async {
     final panel=active;
     final value=await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
       ListTile(leading:const Icon(Icons.add_photo_alternate_outlined),title:const Text('내 사진'),onTap:()=>Navigator.pop(ctx,'photo')),
-      for(final e in wallpapers.entries)ListTile(leading:Image.asset('assets/desk/${e.key}.jpg',width:64,fit:BoxFit.cover),title:Text(e.value.$1),onTap:()=>Navigator.pop(ctx,e.key))])));
+      ListTile(leading:const Icon(Icons.palette_outlined),title:const Text('테마 배경'),subtitle:const Text('라이트·다크 기본 배경'),onTap:()=>Navigator.pop(ctx,'none')),
+      ListTile(leading:Image.asset('assets/desk/dusk.jpg',width:64,fit:BoxFit.cover),title:Text(wallpapers['dusk']!.$1),onTap:()=>Navigator.pop(ctx,'dusk'))])));
     if(value==null || !mounted)return;
     try{
       if(value=='photo'){
@@ -191,6 +177,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       }else{
         await widget.prefs.setString('board_wall_$panel',value);
         await widget.prefs.remove('board_photo_$panel');
+        // Choosing a background explicitly replaces any legacy panel set.
+        await widget.prefs.remove('board_set_$panel');
       }
       if(mounted)setState((){});
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('배경 사진을 저장하지 못했어요.')));}
@@ -452,7 +440,6 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       IconButton(tooltip:'다시 실행',onPressed:redo[wide]!.isEmpty?null:()=>history(wide,false),icon:const Icon(Icons.redo)),
       IconButton(tooltip:'위젯 추가',onPressed:() async {final kind=await showModalBottomSheet<String>(context:context,isScrollControlled:true,builder:(_)=>const WidgetPicker());if(kind!=null&&mounted)add(wide,kind);},icon:const Icon(Icons.add)),
       PopupMenuButton<String>(tooltip:'대시보드',onSelected:(id)async{if(id=='rename'){await renameBoard();}else if(id=='delete'){await deleteBoard();}else if(id=='+'){await newPanel();}else if(id=='copy'){await store.create(copy:active);await switchBoard(store.active);}else if(id=='prev'||id=='next'){await store.move(active,id=='prev'?-1:1);if(mounted)setState((){});}else if(id=='wall'){await wallPicker();}else{await switchBoard(id);}},itemBuilder:(_)=>[for(final id in store.ids) PopupMenuItem(value:id,child:Text('${store.name(id)}${id==active?" ✓":""}')),const PopupMenuItem(value:'+',child:Text('새 대시보드')),const PopupMenuItem(value:'copy',child:Text('패널 복제')),const PopupMenuItem(value:'wall',child:Text('패널 배경')),if(store.ids.first!=active)const PopupMenuItem(value:'prev',child:Text('앞으로 이동')),if(store.ids.last!=active)const PopupMenuItem(value:'next',child:Text('뒤로 이동')),const PopupMenuItem(value:'rename',child:Text('이름 변경')),if(store.ids.length>1)const PopupMenuItem(value:'delete',child:Text('삭제'))],icon:const Icon(Icons.dashboard_customize)),
-      IconButton(tooltip:'패널 디자인 세트',onPressed:previewSet,icon:const Icon(Icons.style_outlined)),
       IconButton(tooltip:'설정',onPressed:widget.onSettings,icon:const Icon(Icons.settings)),
       IconButton(tooltip:'추천 템플릿', icon:const Icon(Icons.space_dashboard_outlined), onPressed:() => chooseTemplate()),
       IconButton(tooltip:'배치 초기화',onPressed:(){

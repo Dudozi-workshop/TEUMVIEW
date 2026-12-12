@@ -62,7 +62,7 @@ void main() {
     expect(personal, isNot(contains('제목 원문')));
   });
   test(
-    'sets preserve manual data, layout, and subsequent card overrides',
+    'legacy panel set data still renders and preserves manual data',
     () async {
       SharedPreferences.setMockInitialValues({});
       final s = BoardStore(await SharedPreferences.getInstance());
@@ -72,11 +72,16 @@ void main() {
       await s.prefs.setString('content_${memo.id}', '주간 회의');
       final view = PanelAppearance(s, 'planner');
       final before = s.export(includePersonal: true);
-      final preview = view.face(memo.id, 'memo', preview: freePanelSets.last);
-      expect(preview.rgb, freePanelSets.last.surface.toARGB32());
       expect(s.export(includePersonal: true), before);
-      await view.apply(freePanelSets.last);
+      // Simulate a panel that had the legacy moon set applied before the
+      // design finalization: it must keep rendering, not break.
+      await s.prefs.setString(
+        'board_set_planner',
+        '{"wall":"moon","inputs":{"${memo.id}":null}}',
+      );
       expect(view.wall, 'moon');
+      expect(view.face(memo.id, 'memo').rgb,
+          legacyPanelSets.last.surface.toARGB32());
       expect(s.load('planner', true).encode(), b.encode());
       expect(s.prefs.getString('content_${memo.id}'), '주간 회의');
       await s.prefs.setString(

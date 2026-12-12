@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'timer_alert.dart';
+
 class FocusClock {
   const FocusClock(this.value);
   final String value;
@@ -23,7 +25,7 @@ class FocusClock {
   }
 }
 
-class FocusFace extends StatelessWidget {
+class FocusFace extends StatefulWidget {
   const FocusFace({
     super.key,
     required this.clock,
@@ -36,14 +38,30 @@ class FocusFace extends StatelessWidget {
   final String design;
   final void Function(String)? save;
   @override
+  State<FocusFace> createState() => _FocusFaceState();
+}
+
+class _FocusFaceState extends State<FocusFace> {
+  final watcher = TimerFinishWatcher();
+
+  @override
   Widget build(BuildContext context) {
+    final clock = widget.clock, now = widget.now;
+    final design = widget.design, save = widget.save;
+    if (watcher.check(clock.end, now)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) fireTimerFinish(context, '집중 타이머');
+      });
+    }
     final left = clock.seconds(now), running = clock.end > 0 && left > 0;
+    final finished = clock.end > 0 && left == 0;
     final time = "${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}";
     final ratio = left / FocusClock.duration;
     final digits = FittedBox(
         child: Text(time,
             maxLines: 1,
-            style: const TextStyle(
+            style: TextStyle(
+                color: finished ? Theme.of(context).colorScheme.primary : null,
                 fontFamily: 'DeskLight',
                 fontWeight: FontWeight.w300,
                 fontSize: 80,
@@ -154,6 +172,11 @@ class FocusFace extends StatelessWidget {
                   ])))
           : digits;
       final body = Column(children: [
+        if (finished)
+          Text('완료',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700)),
         if (deck && !compact)
           Align(
             alignment: Alignment.centerLeft,

@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'timer_alert.dart';
+
 /// Quick timer state, persisted in the tile's `content_<id>` string the same
 /// way [FocusClock] persists: a running timer stores its absolute end time,
 /// a paused one stores the remaining seconds, so panel switches and app
@@ -202,7 +204,7 @@ Widget _cardLabel(BuildContext context, IconData icon, String text) {
   ]);
 }
 
-class QuickTimerFace extends StatelessWidget {
+class QuickTimerFace extends StatefulWidget {
   const QuickTimerFace({
     super.key,
     required this.state,
@@ -214,6 +216,16 @@ class QuickTimerFace extends StatelessWidget {
   final DateTime now;
   final String design;
   final Future<void> Function(String)? save;
+  @override
+  State<QuickTimerFace> createState() => _QuickTimerFaceState();
+}
+
+class _QuickTimerFaceState extends State<QuickTimerFace> {
+  final watcher = TimerFinishWatcher();
+  QuickTimerState get state => widget.state;
+  DateTime get now => widget.now;
+  String get design => widget.design;
+  Future<void> Function(String)? get save => widget.save;
 
   Future<void> editPresets(BuildContext context) async {
     final controllers = [
@@ -264,6 +276,12 @@ class QuickTimerFace extends StatelessWidget {
     final theme = Theme.of(context);
     final left = state.secondsLeft(now);
     final active = state.active && left > 0;
+    final finished = state.end > 0 && state.duration > 0 && left == 0;
+    if (watcher.check(state.end, now)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) fireTimerFinish(context, '빠른 타이머');
+      });
+    }
     return LayoutBuilder(builder: (context, space) {
       final compact = space.maxWidth < 190 || space.maxHeight < 110;
       final shown = active ? state.presets : state.presets;
@@ -286,7 +304,7 @@ class QuickTimerFace extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  active
+                  active || finished
                       ? formatClockSeconds(left)
                       : '${state.presets.first}:00',
                   maxLines: 1,
@@ -295,6 +313,14 @@ class QuickTimerFace extends StatelessWidget {
               ),
             ),
           ),
+          if (finished)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('완료',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w700)),
+            ),
           if (active && state.duration > 0)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),

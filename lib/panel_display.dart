@@ -9,10 +9,12 @@ import 'board_store.dart';
 import 'panel_appearance.dart';
 import 'dashboard_content.dart';
 import 'desk_cards.dart';
-import 'skin.dart';
 import 'tile_frame.dart';
 
 const standbyChannel = MethodChannel('com.dudozi.teumview/standby');
+/// Stored wallpaper ids. Sage/paper/forest/moon are legacy panel-set
+/// walls kept only so already-applied panels still render; they are not
+/// offered as new choices (see wallPicker in main.dart).
 const wallpapers = {
   'dusk': ('더스크', Color(0xff14241e)),
   'sage': ('세이지', Color(0xffdce8d6)),
@@ -42,14 +44,12 @@ class PanelDisplay extends StatefulWidget {
     super.key,
     required this.store,
     this.id,
-    this.skin,
     this.cardId,
     this.cardStyle,
     this.standby = false,
   });
   final BoardStore store;
   final String? id;
-  final SkinStyle? skin;
   final String? cardId;
   final DeskStyle? cardStyle;
   final bool standby;
@@ -94,7 +94,6 @@ class _PanelDisplayState extends State<PanelDisplay> {
     final store = widget.store;
     final id = widget.id ?? standbyTarget(store, now.hour);
     if (id == null) return const ColoredBox(color: Colors.black);
-    final skin = widget.skin;
     final redact = widget.standby &&
         locked &&
         store.prefs.getBool('standby_private') != true;
@@ -110,8 +109,7 @@ class _PanelDisplayState extends State<PanelDisplay> {
           ) : EdgeInsets.zero;
           final cw = (c.maxWidth - grid.horizontal).clamp(0.0, double.infinity) / b.cols;
           final ch = (c.maxHeight - grid.vertical).clamp(0.0, double.infinity) / b.rows;
-          final free = freePanelSets.contains(skin);
-          final photo = (redact || skin != null)
+          final photo = redact
               ? null
               : store.prefs.getString('board_photo_$id') ??
                   (store.prefs.containsKey('board_wall_$id') ||
@@ -119,9 +117,8 @@ class _PanelDisplayState extends State<PanelDisplay> {
                       ? null
                       : CustomSkin.decode(store.prefs.getString('custom_skin'))
                           .photo);
-          final wall = free ? skin!.id : panelWall(store, id, b.desk);
-          final bg = skin?.background ??
-              wallpapers[wall]?.$2 ??
+          final wall = panelWall(store, id, b.desk);
+          final bg = wallpapers[wall]?.$2 ??
               Theme.of(context).scaffoldBackgroundColor;
           return ColoredBox(
             color: bg,
@@ -133,7 +130,7 @@ class _PanelDisplayState extends State<PanelDisplay> {
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => const SizedBox.shrink()),
                 if (photo != null) const ColoredBox(color: Color(0x55000000)),
-                if (photo == null && (skin == null || free) && wall != null)
+                if (photo == null && wall != null)
                   Image.asset('assets/desk/$wall.jpg', fit: BoxFit.cover),
                 for (final t in b.tiles)
                   Positioned(
@@ -152,7 +149,6 @@ class _PanelDisplayState extends State<PanelDisplay> {
                             : supported &&
                                     (b.desk ||
                                         raw != null ||
-                                        skin != null ||
                                         PanelAppearance(
                                           store,
                                           id,
@@ -160,9 +156,9 @@ class _PanelDisplayState extends State<PanelDisplay> {
                                 ? PanelAppearance(
                                     store,
                                     id,
-                                  ).face(t.id, t.kind, preview: skin)
+                                  ).face(t.id, t.kind)
                                 : null;
-                        final baseTheme = skin?.theme() ?? Theme.of(context);
+                        final baseTheme = Theme.of(context);
                         final ink = style?.inkFor(baseTheme.brightness,
                             photo != null ? const Color(0xff505050) : bg);
                         final theme = ink == null
