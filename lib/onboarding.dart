@@ -476,7 +476,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         ];
       case 1:
         return [
-          _heading('옆으로 눕혀 거치하세요', '충전 중에도 시계가 계속 보여요. 미리보기 비율이 거치 방향대로 바뀌어요. 나중에 바꿀 수 있어요.'),
+          _heading('옆으로 눕혀 거치하세요', '거치해두면 시계로 쓰기 좋아요. 화면 켜두기는 마지막 단계에서 고를 수 있어요. 나중에 바꿀 수 있어요.'),
           _choice('가로 거치', '기본 배치', Icons.stay_current_landscape, dock == 'landscape',
               () => setState(() => dock = 'landscape')),
           _choice('세로 거치', '좁은 자리용 배치', Icons.stay_current_portrait, dock == 'portrait',
@@ -484,7 +484,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         ];
       case 2:
         return [
-          _heading('일정을 보여줄까요?', '선택한 캘린더만 읽어요. 내용은 기기에 저장하지 않아요. 연결하면 미리보기 일정 칸이 바로 바뀌어요.'),
+          _heading('일정을 보여줄까요?', '선택한 캘린더만 읽어요. 일정은 이 기기에만 캐시되고, 연결을 해제하면 삭제돼요. 연결하면 미리보기 일정 칸이 바로 바뀌어요.'),
           if (calendarConnected)
             const ListTile(leading: Icon(Icons.check_circle_outline), title: Text('캘린더 연결됨'))
           else ...[
