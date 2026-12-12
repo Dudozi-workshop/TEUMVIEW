@@ -11,11 +11,16 @@ Run `bash scripts/bootstrap_android.sh`, then `flutter analyze`, `flutter test`,
 - Local storage and versioned file backup with media.
 - Weather development endpoint and read-only Google Calendar source integration.
 
-## Verification
-CI run 45776962613 passed analysis, tests and debug APK build before branding changes. Device QA and production OAuth are not verified.
+## Latest Android QA build (2026-12-12)
+The integrated application source is available on `main`. The development snapshot `f500302` passed Flutter analysis, all automated tests, and both debug APK builds in [GitHub Actions run #102](https://github.com/Dudozi-workshop/TEUMVIEW/actions/runs/48926657282).
+
+- [ARM64 Android QA APK (ZIP)](https://github.com/Dudozi-workshop/TEUMVIEW/actions/runs/48926657282/artifacts/16596535410)
+- [Universal debug APK (ZIP)](https://github.com/Dudozi-workshop/TEUMVIEW/actions/runs/48926657282/artifacts/16596143706)
+
+These are debug-signed QA artifacts, not production releases. GitHub sign-in may be required. Artifacts expire; see the [Actions page](https://github.com/Dudozi-workshop/TEUMVIEW/actions) for subsequent builds. The Android emulator startup check failed in run #100, so launch and rotation on a device remain unverified. Production OAuth is not verified.
 
 ## Release blockers
-- Register approved branding assets under `branding/android-res`; bootstrap overlays these resources. Validate adaptive masking and splash.
+- Approved branding assets are stored under `branding/android-res`; bootstrap overlays these resources. Validate adaptive masking and splash.
 - Configure production OAuth and signing, verify weather service commercial terms, privacy disclosures and target SDK.
 - Build signed AAB, run device QA and Play testing, prepare listing assets.
 
