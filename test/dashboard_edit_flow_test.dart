@@ -93,12 +93,18 @@ void main() {
     await tester.pumpAndSettle();
     // One editor only: panel composition, no grid frames.
     expect(find.text('패널 구성'), findsOneWidget);
-    expect(find.text('카드 추가'), findsNWidgets(2));
-    // Delete the timer card (third row of the first panel).
-    await tester.dragFrom(const Offset(320, 240), const Offset(0, -220));
+    expect(find.text('추가'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('panel_preview')), findsOneWidget);
+    // Delete the timer chip (third chip of the first panel).
+    final timerId = store.loadStacks('default').first
+        .firstWhere((c) => c.kind == 'timer').id;
+    final timerChip = find.byKey(ValueKey('stack_delete_$timerId'));
+    await tester.drag(
+        find.byKey(const ValueKey('stack_list_0')), const Offset(0, -140));
     await tester.pumpAndSettle();
-    await tester.tapAt(tester.getCenter(
-        find.byIcon(Icons.delete_outline, skipOffstage: false).at(2)));
+    await tester.ensureVisible(timerChip);
+    await tester.pumpAndSettle();
+    await tester.tap(timerChip);
     await tester.pumpAndSettle();
     expect(store.loadStacks('default').first.map((c) => c.kind),
         isNot(contains('timer')));

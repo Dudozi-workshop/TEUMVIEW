@@ -483,7 +483,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             const Divider(height:1),
             Expanded(child:PanelStackEditor(
               stacks:stacks,labels:widgetLabels,selectedId:selected,
-              onChanged:saveStacks,onAdd:pickCard,
+              onChanged:saveStacks,onAdd:pickCard,previewBuilder:stackCard,
               onCardTap:(card){
                 setState(()=>selected=card.id);
                 if(deskDesigns.containsKey(card.kind)){

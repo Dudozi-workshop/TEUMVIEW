@@ -103,6 +103,29 @@ class PanelStacks {
     return panel == 0 ? copyWith(first: cards) : copyWith(second: cards);
   }
 
+  /// Drag-and-drop move: [toIndex] is the insertion point in the
+  /// target stack as it looks before the card is removed (dropping on
+  /// a chip inserts before it; dropping on the end zone appends).
+  PanelStacks moveCardTo(
+      int fromPanel, int fromIndex, int toPanel, int toIndex) {
+    final source = [...stack(fromPanel)];
+    if (fromIndex < 0 || fromIndex >= source.length) return this;
+    final card = source.removeAt(fromIndex);
+    if (fromPanel == toPanel) {
+      var to = toIndex;
+      if (to > fromIndex) to--;
+      source.insert(to.clamp(0, source.length), card);
+      return fromPanel == 0
+          ? copyWith(first: source)
+          : copyWith(second: source);
+    }
+    final target = [...stack(toPanel)];
+    target.insert(toIndex.clamp(0, target.length), card);
+    return fromPanel == 0
+        ? copyWith(first: source, second: target)
+        : copyWith(first: target, second: source);
+  }
+
   String encode() => jsonEncode({
         'v': 1,
         'single': single,
@@ -149,7 +172,8 @@ class PanelStacks {
       });
     final first = <PanelCard>[], second = <PanelCard>[];
     for (final t in tiles) {
-      final center = wide ? (t.x + t.w / 2) / board.cols : (t.y + t.h / 2) / board.rows;
+      final center =
+          wide ? (t.x + t.w / 2) / board.cols : (t.y + t.h / 2) / board.rows;
       (center <= .5 ? first : second).add(PanelCard(t.id, t.kind));
     }
     if (first.isEmpty && second.isNotEmpty) {
@@ -176,6 +200,7 @@ class PanelStackView extends StatefulWidget {
   final Widget Function(PanelCard card) cardBuilder;
   final void Function(int panel, int index)? onIndexChanged;
   final bool interactive;
+
   /// Burn-in pixel shift applied to card padding.
   final Offset shift;
 
@@ -220,8 +245,7 @@ class _PanelStackViewState extends State<PanelStackView> {
       return Semantics(
         label: '$label 비어 있음',
         child: Center(
-          child: Text('빈 패널',
-              style: Theme.of(context).textTheme.labelMedium),
+          child: Text('빈 패널', style: Theme.of(context).textTheme.labelMedium),
         ),
       );
     }
@@ -241,8 +265,10 @@ class _PanelStackViewState extends State<PanelStackView> {
             itemCount: cards.length,
             onPageChanged: (page) => widget.onIndexChanged?.call(which, page),
             itemBuilder: (context, i) => Padding(
-              padding: EdgeInsets.fromLTRB(20 + widget.shift.dx,
-                  16 + widget.shift.dy, 20 - widget.shift.dx,
+              padding: EdgeInsets.fromLTRB(
+                  20 + widget.shift.dx,
+                  16 + widget.shift.dy,
+                  20 - widget.shift.dx,
                   16 - widget.shift.dy),
               child: widget.cardBuilder(cards[i]),
             ),
@@ -251,8 +277,8 @@ class _PanelStackViewState extends State<PanelStackView> {
             Align(
               alignment: wide ? Alignment.centerRight : Alignment.bottomCenter,
               child: Padding(
-                padding: EdgeInsets.only(
-                    right: wide ? 6 : 0, bottom: wide ? 0 : 6),
+                padding:
+                    EdgeInsets.only(right: wide ? 6 : 0, bottom: wide ? 0 : 6),
                 child: Flex(
                   direction: wide ? Axis.vertical : Axis.horizontal,
                   mainAxisSize: MainAxisSize.min,
@@ -303,10 +329,13 @@ class _PanelStackViewState extends State<PanelStackView> {
   }
 }
 
-/// Customer-chosen stack composition: per panel add / delete / reorder
-/// cards and move them between panels; single-panel toggle on top.
-/// This is the only editing surface — hairlines and spacing, no card
-/// backgrounds, matching the confirmed design.
+/// Customer-chosen stack composition, made to be obvious at a glance:
+/// a live preview of the actual two panels on top, then one chip list
+/// per panel (left/right in landscape, top/bottom in portrait). Chips
+/// are dragged to reorder or move between panels, tapped for design
+/// settings, and removed with their × icon; + adds a card. No
+/// up/down/move buttons. Hairlines and spacing only, matching the
+/// confirmed design.
 class PanelStackEditor extends StatelessWidget {
   const PanelStackEditor({
     super.key,
@@ -316,14 +345,19 @@ class PanelStackEditor extends StatelessWidget {
     required this.onAdd,
     this.selectedId,
     this.onCardTap,
+    this.previewBuilder,
   });
   final PanelStacks stacks;
   final Map<String, String> labels;
   final ValueChanged<PanelStacks> onChanged;
   final String? selectedId;
 
-  /// Tapping a card opens its design settings (when it has any).
+  /// Tapping a chip opens its design settings (when it has any).
   final ValueChanged<PanelCard>? onCardTap;
+
+  /// Renders a card exactly as the normal screen does, for the live
+  /// preview. Falls back to the card label when not supplied.
+  final Widget Function(PanelCard card)? previewBuilder;
 
   /// Returns a new card for the panel, or null when cancelled. The
   /// caller owns id creation and any content seeding.
@@ -333,123 +367,246 @@ class PanelStackEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
+    final accent = theme.colorScheme.primary;
+    final hairline = theme.dividerColor;
+
+    Widget chip(int panel, int i, PanelCard card) {
+      final selected = card.id == selectedId;
+      final body = Container(
+        key: ValueKey('stack_card_${card.id}'),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          border: Border.all(color: selected ? accent : hairline),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onCardTap == null ? null : () => onCardTap!(card),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 2, 2, 2),
+              child: Row(children: [
+                Icon(Icons.drag_indicator, size: 16, color: muted),
+                const SizedBox(width: 6),
+                if (selected) ...[
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration:
+                        BoxDecoration(shape: BoxShape.circle, color: accent),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Expanded(
+                  child: Text(labels[card.kind] ?? card.kind,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w400)),
+                ),
+                IconButton(
+                  key: ValueKey('stack_delete_${card.id}'),
+                  tooltip: '삭제',
+                  visualDensity: VisualDensity.compact,
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(Icons.close, size: 16, color: muted),
+                  onPressed: () => onChanged(stacks.removeCard(panel, i)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+      return DragTarget<_DraggedCard>(
+        onAcceptWithDetails: (d) =>
+            onChanged(stacks.moveCardTo(d.data.panel, d.data.index, panel, i)),
+        builder: (context, candidates, _) => Container(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                  color: candidates.isEmpty ? Colors.transparent : accent,
+                  width: 2),
+            ),
+          ),
+          child: LongPressDraggable<_DraggedCard>(
+            data: _DraggedCard(panel, i, card.id),
+            feedback: Material(
+              color: theme.colorScheme.surface,
+              elevation: 6,
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                width: 180,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  border: Border.all(color: accent),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(labels[card.kind] ?? card.kind,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+            childWhenDragging: Opacity(opacity: .3, child: body),
+            child: body,
+          ),
+        ),
+      );
+    }
+
     Widget section(int panel, String title) {
       final cards = stacks.stack(panel);
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 12, 2),
+            padding: const EdgeInsets.fromLTRB(20, 4, 8, 0),
             child: Row(children: [
               Expanded(
-                  child: Text(title,
-                      style: theme.textTheme.labelMedium
-                          ?.copyWith(letterSpacing: 1.2))),
+                child: Text(title,
+                    style: theme.textTheme.labelMedium
+                        ?.copyWith(letterSpacing: 1.2)),
+              ),
               TextButton.icon(
+                style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(0, 36)),
                 onPressed: () async {
                   final card = await onAdd(panel);
                   if (card != null) onChanged(stacks.addCard(panel, card));
                 },
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('카드 추가'),
+                label: const Text('추가'),
               ),
             ]),
           ),
-          if (cards.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
-              child: Text('카드 없음', style: TextStyle(color: muted)),
+          Expanded(
+            child: ListView(
+              key: ValueKey('stack_list_$panel'),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              children: [
+                for (var i = 0; i < cards.length; i++) chip(panel, i, cards[i]),
+                // End drop zone: dropping here appends to this panel.
+                DragTarget<_DraggedCard>(
+                  onAcceptWithDetails: (d) => onChanged(stacks.moveCardTo(
+                      d.data.panel, d.data.index, panel, cards.length)),
+                  builder: (context, candidates, _) => Container(
+                    key: ValueKey('stack_end_$panel'),
+                    height: cards.isEmpty ? 72 : 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                          color: candidates.isEmpty ? hairline : accent),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      cards.isEmpty ? '카드 없음 · 여기로 끌어다 놓기' : '여기에 놓으면 맨 뒤로',
+                      style: TextStyle(
+                          color: candidates.isEmpty ? muted : accent,
+                          fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          for (var i = 0; i < cards.length; i++) ...[
-            ListTile(
-              key: ValueKey('stack_card_${cards[i].id}'),
-              contentPadding: const EdgeInsets.only(left: 20, right: 4),
-              leading: Text('${i + 1}',
-                  style: TextStyle(
-                      fontFamily: 'DeskLight',
-                      fontSize: 17,
-                      fontWeight: FontWeight.w300,
-                      color: cards[i].id == selectedId
-                          ? theme.colorScheme.primary
-                          : muted)),
-              title: Text(labels[cards[i].kind] ?? cards[i].kind,
-                  style: TextStyle(
-                      fontWeight: cards[i].id == selectedId
-                          ? FontWeight.w600
-                          : FontWeight.w400)),
-              subtitle: onCardTap == null
-                  ? null
-                  : const Text('눌러서 디자인 고르기'),
-              onTap: onCardTap == null ? null : () => onCardTap!(cards[i]),
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(
-                  tooltip: '위로',
-                  icon: const Icon(Icons.arrow_upward, size: 17),
-                  onPressed: i == 0
-                      ? null
-                      : () => onChanged(stacks.moveCard(panel, i, -1)),
-                ),
-                IconButton(
-                  tooltip: '아래로',
-                  icon: const Icon(Icons.arrow_downward, size: 17),
-                  onPressed: i == cards.length - 1
-                      ? null
-                      : () => onChanged(stacks.moveCard(panel, i, 1)),
-                ),
-                IconButton(
-                  tooltip: panel == 0 ? '오른쪽 패널로' : '왼쪽 패널로',
-                  icon: Icon(
-                      panel == 0 ? Icons.arrow_forward : Icons.arrow_back,
-                      size: 17),
-                  onPressed: () => onChanged(
-                      stacks.moveCard(panel, i, 0, toOtherPanel: true)),
-                ),
-                IconButton(
-                  tooltip: '삭제',
-                  icon: const Icon(Icons.delete_outline, size: 17),
-                  onPressed: () => onChanged(stacks.removeCard(panel, i)),
-                ),
-              ]),
-            ),
-            const Divider(height: 1, indent: 20),
-          ],
+          ),
         ],
       );
     }
 
     return SafeArea(
-      child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text('패널 구성',
-                  style: TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w300, letterSpacing: -.4)),
-            ),
-          ),
+      child: LayoutBuilder(builder: (context, c) {
+        final wide = c.maxWidth > c.maxHeight;
+        final compact = c.maxHeight < 460;
+        final previewHeight =
+            (c.maxHeight * .3).clamp(compact ? 72.0 : 150.0, 260.0);
+        return Column(children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text('각 패널을 위아래로 슬라이드하면 카드가 바뀌어요.',
-                  style: TextStyle(color: muted, height: 1.4)),
+            padding: const EdgeInsets.fromLTRB(20, 4, 12, 0),
+            child: Row(children: [
+              const Expanded(
+                child: Text('패널 구성',
+                    style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w300,
+                        letterSpacing: -.4)),
+              ),
+              Text('1패널로 크게 보기', style: TextStyle(color: muted, fontSize: 13)),
+              Switch(
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                value: stacks.single,
+                onChanged: (v) => onChanged(stacks.copyWith(single: v)),
+              ),
+            ]),
+          ),
+          if (!compact)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('칩을 끌어 순서와 패널을 바꾸세요. 칩을 누르면 디자인을 고를 수 있어요.',
+                    style: TextStyle(color: muted, height: 1.4)),
+              ),
+            ),
+          // Live preview: the actual panels, rendered at double size
+          // and scaled down so it reads as a miniature of the screen.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Container(
+              key: const ValueKey('panel_preview'),
+              height: previewHeight,
+              decoration: BoxDecoration(
+                border: Border.all(color: hairline),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: IgnorePointer(
+                child: FittedBox(
+                  fit: BoxFit.fill,
+                  child: SizedBox(
+                    width: (c.maxWidth - 32) * 2,
+                    height: previewHeight * 2,
+                    child: PanelStackView(
+                      stacks: stacks,
+                      interactive: false,
+                      cardBuilder: previewBuilder ??
+                          (card) => Center(
+                                child: Text(labels[card.kind] ?? card.kind,
+                                    style: const TextStyle(
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w300)),
+                              ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-          SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-            title: const Text('1패널로 크게 보기'),
-            subtitle: const Text('첫 번째 패널만 전체 화면으로'),
-            value: stacks.single,
-            onChanged: (v) => onChanged(stacks.copyWith(single: v)),
+          Expanded(
+            child: wide
+                ? Row(children: [
+                    Expanded(child: section(0, '왼쪽 패널')),
+                    VerticalDivider(width: 1, thickness: 1, color: hairline),
+                    Expanded(child: section(1, '오른쪽 패널')),
+                  ])
+                : Column(children: [
+                    Expanded(child: section(0, '위쪽 패널')),
+                    Divider(height: 1, thickness: 1, color: hairline),
+                    Expanded(child: section(1, '아래쪽 패널')),
+                  ]),
           ),
-          const Divider(height: 1, indent: 20),
-          section(0, '첫 번째 패널'),
-          section(1, '두 번째 패널'),
-          const SizedBox(height: 20),
-        ]),
-      ),
+        ]);
+      }),
     );
   }
+}
+
+class _DraggedCard {
+  const _DraggedCard(this.panel, this.index, this.id);
+  final int panel, index;
+  final String id;
 }
