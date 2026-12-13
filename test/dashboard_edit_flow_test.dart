@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:teumview/board_store.dart';
 import 'package:teumview/main.dart';
-import 'package:teumview/tile_frame.dart';
 
 void main() {
   Future<SharedPreferences> openBoard(WidgetTester tester, Map<String, Object> initial) async {
@@ -31,7 +30,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('offline starter is visible and editor is reachable by tap', (tester) async {
+  testWidgets('normal screen has no edit label; long press edits',
+      (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetPhysicalSize);
@@ -41,64 +41,70 @@ void main() {
     expect(store.load('default', false).tiles.map((t) => t.kind),
         ['clock', 'weather', 'battery', 'agenda', 'timer']);
     expect(find.text('캘린더 연결'), findsOneWidget);
-    expect(find.text('편집'), findsOneWidget);
-    await tester.tap(find.text('편집'));
+    // StandBy grammar: no edit affordance on the normal screen.
+    expect(find.text('편집'), findsNothing);
+        await tester.longPressAt(const Offset(195, 300));
     await tester.pumpAndSettle();
+    expect(find.text('패널 구성'), findsOneWidget);
     expect(find.text('완료'), findsOneWidget);
     await tester.tap(find.text('완료'));
     await tester.pumpAndSettle();
+    expect(find.text('패널 구성'), findsNothing);
     tester.view.physicalSize = const Size(844, 390);
     await tester.pumpAndSettle();
     expect(store.load('default', true).tiles.map((t) => t.kind),
         ['clock', 'weather', 'battery', 'agenda', 'timer']);
-    expect(find.text('편집'), findsOneWidget);
+    expect(find.text('편집'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('compact desk retains real controls and keeps edit clear of cards', (tester) async {
+  testWidgets('compact desk retains real controls and unified editor edits stacks',
+      (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 568);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final prefs = await openBoard(tester, {});
     final store = BoardStore(prefs);
-    final originalPortrait = store.load('default', false).encode();
     // Two panels: clock on the first, agenda on the second.
     expect(find.text('캘린더 연결'), findsOneWidget);
-    final editButton = find.ancestor(of: find.text('편집'), matching: find.bySubtype<TextButton>());
-    expect(tester.getTopLeft(editButton).dy, greaterThan(400));
+    expect(find.text('편집'), findsNothing);
     // Slide the first panel up twice: clock -> battery -> timer.
-    await tester.dragFrom(const Offset(160, 140), const Offset(0, -180));
+    await tester.dragFrom(const Offset(160, 260), const Offset(0, -240));
     await tester.pumpAndSettle();
-    await tester.dragFrom(const Offset(160, 140), const Offset(0, -180));
+    await tester.dragFrom(const Offset(160, 260), const Offset(0, -240));
     await tester.pumpAndSettle();
     expect(store.loadStacks('default').firstIndex, 2);
-    final start = find.widgetWithIcon(IconButton, Icons.play_arrow);
-    expect(tester.getSize(start).shortestSide, greaterThanOrEqualTo(48));
-    await tester.tap(start);
+    final start = find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '시작', skipOffstage: false);
+    expect(start, findsOneWidget);
+    expect(tester.getSize(find.byType(IconButton).first).shortestSide,
+        greaterThanOrEqualTo(48));
+    await tester.tapAt(tester.getCenter(start));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('일시정지'), findsOneWidget);
-    await tester.tap(find.byTooltip('일시정지'));
+    expect(find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '일시정지', skipOffstage: false), findsOneWidget);
+    await tester.tapAt(tester.getCenter(
+        find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '일시정지', skipOffstage: false)));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('시작'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '시작', skipOffstage: false), findsOneWidget);
     tester.view.physicalSize = const Size(640, 320);
     await tester.pumpAndSettle();
-    await tester.tap(editButton);
+    await tester.longPressAt(const Offset(160, 160));
     await tester.pumpAndSettle();
-    final frames = find.byType(TileFrame);
-    expect(frames, findsNWidgets(5));
-    final before = store.load('default', true).tiles.first;
-    await tester.tap(frames.first);
+    // One editor only: panel composition, no grid frames.
+    expect(find.text('패널 구성'), findsOneWidget);
+    expect(find.text('카드 추가'), findsNWidgets(2));
+    // Delete the timer card (third row of the first panel).
+    await tester.dragFrom(const Offset(320, 240), const Offset(0, -220));
     await tester.pumpAndSettle();
-    await tester.drag(find.byKey(const ValueKey('resize_1.0_0.0')), const Offset(-45, 0));
+    await tester.tapAt(tester.getCenter(
+        find.byIcon(Icons.delete_outline, skipOffstage: false).at(2)));
     await tester.pumpAndSettle();
+    expect(store.loadStacks('default').first.map((c) => c.kind),
+        isNot(contains('timer')));
     await tester.tap(find.text('완료'));
     await tester.pumpAndSettle();
-    final saved = store.load('default', true).tiles.first;
-    expect(saved.w, lessThan(before.w));
-    // Stored portrait board is untouched by landscape edits.
-    expect(store.load('default', false).encode(), originalPortrait);
+    expect(find.text('패널 구성'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -128,7 +134,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('사진 중심'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('실행 취소'), findsOneWidget);
+    expect(find.text('패널 구성'), findsOneWidget);
+    expect(BoardStore(prefs).loadStacks('default').first.map((c) => c.kind),
+        contains('photo'));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('완료'), findsNothing);

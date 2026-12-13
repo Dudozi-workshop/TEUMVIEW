@@ -354,20 +354,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
           height: targetHeight,
           decoration: BoxDecoration(
             color: style.background,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: awake ? accent.color.withValues(alpha: .75) : _ink(style).withValues(alpha: .10),
               width: awake ? 1.6 : 1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: awake
-                    ? accent.color.withValues(alpha: .22)
-                    : Colors.black.withValues(alpha: style.brightness == Brightness.dark ? .35 : .10),
-                blurRadius: awake ? 22 : 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
           ),
           // The miniature is laid out at a fixed design size and scaled
           // to fit, so it never overflows on short screens.
@@ -432,37 +423,44 @@ class _OnboardingPageState extends State<OnboardingPage> {
   // ---- choices ------------------------------------------------------------
 
   Widget _choice(String title, String subtitle, IconData icon, bool selected, VoidCallback onTap) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
-          color: selected ? scheme.primary.withValues(alpha: .10) : scheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? scheme.primary : scheme.onSurface.withValues(alpha: .10),
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: selected ? .18 : .08),
-              borderRadius: BorderRadius.circular(12),
+    final style = styleFor(context);
+    // Confirmed design: no card background — a hairline, spacing, and
+    // the point color only on the selected row.
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: title,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: _ink(style).withValues(alpha: .10)),
             ),
-            child: Icon(icon, size: 20, color: selected ? scheme.primary : scheme.onSurfaceVariant),
           ),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text(subtitle),
-          trailing: selected ? Icon(Icons.check_circle, color: scheme.primary) : null,
-          onTap: onTap,
-          ),
+          child: Row(children: [
+            Icon(icon, size: 20,
+                color: selected ? accent.color : _muted(style)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                        color: _ink(style))),
+                const SizedBox(height: 2),
+                Text(subtitle,
+                    style: TextStyle(fontSize: 13, height: 1.4, color: _muted(style))),
+              ]),
+            ),
+            if (selected)
+              Container(
+                width: 7, height: 7,
+                decoration: BoxDecoration(color: accent.color, shape: BoxShape.circle),
+              ),
+          ]),
         ),
       ),
     );
@@ -472,7 +470,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final theme = Theme.of(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title,
-          style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -.4)),
+          style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w300, letterSpacing: -.6)),
       const SizedBox(height: 6),
       Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.45)),
       const SizedBox(height: 18),
@@ -581,17 +579,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 for (var i = 0; i < 4; i++)
-                  Expanded(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      height: 4,
-                      margin: EdgeInsets.only(right: i == 3 ? 0 : 6),
-                      decoration: BoxDecoration(
-                        color: i <= step
-                            ? accent.color
-                            : _ink(style).withValues(alpha: .14),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    width: i == step ? 18 : 5,
+                    height: 5,
+                    margin: const EdgeInsets.only(right: 6),
+                    decoration: BoxDecoration(
+                      color: i <= step
+                          ? accent.color
+                          : _ink(style).withValues(alpha: .16),
+                      borderRadius: BorderRadius.circular(3),
                     ),
                   ),
               ]),

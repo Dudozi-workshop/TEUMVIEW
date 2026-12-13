@@ -16,7 +16,7 @@ class _DeskStyleSheetState extends State<DeskStyleSheet>{
     style=DeskStyle(design??style.design,color??style.rgb,opacity??style.opacity);
   });
   @override Widget build(BuildContext context){
-    final options=deskDesigns[widget.kind]!;
+    final options=deskDesigns[widget.kind] ?? const {'default':'기본'};
     final groups=widget.kind=='clock'?{
       '디지털':['light','bold','segment'],'픽셀':['dot'],
       '플립':['flipAmber','flipWhite','flip','deck','studio'],
@@ -31,7 +31,7 @@ class _DeskStyleSheetState extends State<DeskStyleSheet>{
           borderRadius:BorderRadius.circular(12)),child:Padding(padding:const EdgeInsets.all(7),child:widget.preview(style))));
     final controls=ListView(padding:const EdgeInsets.symmetric(horizontal:4),children:[
       for(final group in groups.entries)...[const SizedBox(height:12),Text(group.key),
-        Wrap(spacing:8,children:[for(final id in group.value)ChoiceChip(label:Text(options[id]!),
+        Wrap(spacing:8,children:[for(final id in group.value)ChoiceChip(label:Text(options[id] ?? id),
           selected:style.design==id,onSelected:(_)=>change(design:id))])],
       const SizedBox(height:12),const Text('배경색'),
       Wrap(spacing:4,children:[for(final (i,color) in deskColors.indexed)

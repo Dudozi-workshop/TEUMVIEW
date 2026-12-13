@@ -93,7 +93,7 @@ class WorldClock extends StatelessWidget {
                 const Icon(Icons.public, size: 15),
                 const SizedBox(width: 5),
                 Flexible(
-                  child: Text(clockCities[id]!,
+                  child: Text(clockCities[id] ?? id,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelLarge?.copyWith(

@@ -49,9 +49,12 @@ void main(){
     expect(other.tiles.last.id,tile.id);
     await tester.drag(find.byKey(const ValueKey('panel_stack_0')), const Offset(0, -400));
     await tester.pumpAndSettle();
-    await tester.longPress(find.byKey(ValueKey(tile.id)).first);
+    // Long-press enters the single panel editor; tapping the card
+    // row opens its design sheet.
+    await tester.longPressAt(const Offset(200, 200));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('카드 꾸미기'));
+    expect(find.text('패널 구성'), findsOneWidget);
+    await tester.tap(find.text('캘린더'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('주간'));
     await tester.tap(find.text('주간'));
@@ -65,6 +68,8 @@ void main(){
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const ValueKey('panel_stack_0')), const Offset(0, -400));
     await tester.pumpAndSettle();
     final calendar=tester.widgetList<DeskFace>(find.byType(DeskFace)).firstWhere((w)=>w.kind=='calendar');
     expect(calendar.style.design,'week');

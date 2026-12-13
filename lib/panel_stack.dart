@@ -52,11 +52,18 @@ class PanelStacks {
     int? firstIndex,
     int? secondIndex,
   }) {
-    List<PanelCard> clean(List<PanelCard> cards, int index) => cards;
+    // A card id may exist once only. Legacy data (grid tile + stack
+    // entry for the same id, or a duplicated stored stack) must not
+    // render the same panel twice; first occurrence wins.
+    final seen = <String>{};
+    List<PanelCard> clean(List<PanelCard> cards) => [
+          for (final card in cards)
+            if (seen.add(card.id)) card,
+        ];
     int clampIndex(List<PanelCard> cards, int index) =>
         cards.isEmpty ? 0 : index.clamp(0, cards.length - 1);
-    final f = clean(first ?? this.first, firstIndex ?? this.firstIndex);
-    final s = clean(second ?? this.second, secondIndex ?? this.secondIndex);
+    final f = clean(first ?? this.first);
+    final s = clean(second ?? this.second);
     return PanelStacks(
       single: single ?? this.single,
       first: List.unmodifiable(f),
@@ -148,7 +155,7 @@ class PanelStacks {
     if (first.isEmpty && second.isNotEmpty) {
       first.add(second.removeAt(0));
     }
-    return PanelStacks(first: first, second: second);
+    return PanelStacks(first: first, second: second).copyWith();
   }
 }
 
@@ -298,6 +305,8 @@ class _PanelStackViewState extends State<PanelStackView> {
 
 /// Customer-chosen stack composition: per panel add / delete / reorder
 /// cards and move them between panels; single-panel toggle on top.
+/// This is the only editing surface — hairlines and spacing, no card
+/// backgrounds, matching the confirmed design.
 class PanelStackEditor extends StatelessWidget {
   const PanelStackEditor({
     super.key,
@@ -305,10 +314,16 @@ class PanelStackEditor extends StatelessWidget {
     required this.labels,
     required this.onChanged,
     required this.onAdd,
+    this.selectedId,
+    this.onCardTap,
   });
   final PanelStacks stacks;
   final Map<String, String> labels;
   final ValueChanged<PanelStacks> onChanged;
+  final String? selectedId;
+
+  /// Tapping a card opens its design settings (when it has any).
+  final ValueChanged<PanelCard>? onCardTap;
 
   /// Returns a new card for the panel, or null when cancelled. The
   /// caller owns id creation and any content seeding.
@@ -316,48 +331,67 @@ class PanelStackEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     Widget section(int panel, String title) {
       final cards = stacks.stack(panel);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            padding: const EdgeInsets.fromLTRB(20, 20, 12, 2),
             child: Row(children: [
               Expanded(
                   child: Text(title,
-                      style: Theme.of(context).textTheme.titleMedium)),
+                      style: theme.textTheme.labelMedium
+                          ?.copyWith(letterSpacing: 1.2))),
               TextButton.icon(
                 onPressed: () async {
                   final card = await onAdd(panel);
                   if (card != null) onChanged(stacks.addCard(panel, card));
                 },
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(Icons.add, size: 16),
                 label: const Text('카드 추가'),
               ),
             ]),
           ),
           if (cards.isEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text('카드 없음'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
+              child: Text('카드 없음', style: TextStyle(color: muted)),
             ),
-          for (var i = 0; i < cards.length; i++)
+          for (var i = 0; i < cards.length; i++) ...[
             ListTile(
               key: ValueKey('stack_card_${cards[i].id}'),
-              title: Text(labels[cards[i].kind] ?? cards[i].kind),
-              subtitle: Text('${i + 1}번째'),
+              contentPadding: const EdgeInsets.only(left: 20, right: 4),
+              leading: Text('${i + 1}',
+                  style: TextStyle(
+                      fontFamily: 'DeskLight',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w300,
+                      color: cards[i].id == selectedId
+                          ? theme.colorScheme.primary
+                          : muted)),
+              title: Text(labels[cards[i].kind] ?? cards[i].kind,
+                  style: TextStyle(
+                      fontWeight: cards[i].id == selectedId
+                          ? FontWeight.w600
+                          : FontWeight.w400)),
+              subtitle: onCardTap == null
+                  ? null
+                  : const Text('눌러서 디자인 고르기'),
+              onTap: onCardTap == null ? null : () => onCardTap!(cards[i]),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(
                   tooltip: '위로',
-                  icon: const Icon(Icons.arrow_upward, size: 18),
+                  icon: const Icon(Icons.arrow_upward, size: 17),
                   onPressed: i == 0
                       ? null
                       : () => onChanged(stacks.moveCard(panel, i, -1)),
                 ),
                 IconButton(
                   tooltip: '아래로',
-                  icon: const Icon(Icons.arrow_downward, size: 18),
+                  icon: const Icon(Icons.arrow_downward, size: 17),
                   onPressed: i == cards.length - 1
                       ? null
                       : () => onChanged(stacks.moveCard(panel, i, 1)),
@@ -366,17 +400,19 @@ class PanelStackEditor extends StatelessWidget {
                   tooltip: panel == 0 ? '오른쪽 패널로' : '왼쪽 패널로',
                   icon: Icon(
                       panel == 0 ? Icons.arrow_forward : Icons.arrow_back,
-                      size: 18),
+                      size: 17),
                   onPressed: () => onChanged(
                       stacks.moveCard(panel, i, 0, toOtherPanel: true)),
                 ),
                 IconButton(
                   tooltip: '삭제',
-                  icon: const Icon(Icons.delete_outline, size: 18),
+                  icon: const Icon(Icons.delete_outline, size: 17),
                   onPressed: () => onChanged(stacks.removeCard(panel, i)),
                 ),
               ]),
             ),
+            const Divider(height: 1, indent: 20),
+          ],
         ],
       );
     }
@@ -384,21 +420,34 @@ class PanelStackEditor extends StatelessWidget {
     return SafeArea(
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const ListTile(
-            title: Text('패널 구성',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-            subtitle: Text('각 패널을 위아래로 슬라이드하면 카드가 바뀌어요.'),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('패널 구성',
+                  style: TextStyle(
+                      fontSize: 22, fontWeight: FontWeight.w300, letterSpacing: -.4)),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('각 패널을 위아래로 슬라이드하면 카드가 바뀌어요.',
+                  style: TextStyle(color: muted, height: 1.4)),
+            ),
           ),
           SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
             title: const Text('1패널로 크게 보기'),
             subtitle: const Text('첫 번째 패널만 전체 화면으로'),
             value: stacks.single,
             onChanged: (v) => onChanged(stacks.copyWith(single: v)),
           ),
+          const Divider(height: 1, indent: 20),
           section(0, '첫 번째 패널'),
-          const Divider(height: 1),
           section(1, '두 번째 패널'),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
         ]),
       ),
     );

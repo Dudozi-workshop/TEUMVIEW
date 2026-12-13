@@ -53,18 +53,6 @@ class _AgendaPanelState extends State<AgendaPanel> {
         builder: (_) => CalendarSettingsPage(prefs: widget.prefs),
       ));
     }
-    Widget menu() => PopupMenuButton<String>(
-      tooltip: '일정 옵션',
-      padding: EdgeInsets.zero,
-      onSelected: (value) {
-        if (value == 'refresh') update();
-        if (value == 'settings') openSettings();
-      },
-      itemBuilder: (_) => [
-        PopupMenuItem(value: 'refresh', enabled: connected && selected && !busy, child: const Text('일정 갱신')),
-        const PopupMenuItem(value: 'settings', child: Text('캘린더 설정')),
-      ],
-    );
     return LayoutBuilder(builder: (context, size) {
       if (studio && size.maxHeight >= 98 && size.maxWidth >= 163) {
         final accent = colors.primary;
@@ -74,7 +62,6 @@ class _AgendaPanelState extends State<AgendaPanel> {
             const SizedBox(width: 8),
             Expanded(child: Text('오늘 일정', style: theme.textTheme.labelLarge)),
             if (busy) const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-            if (!widget.editing) SizedBox.square(dimension: 48, child: menu()),
           ]),
           Divider(height: 1, color: colors.onSurface.withAlpha(36)),
           SizedBox(height: size.maxHeight >= 109 ? 9 : 0),
@@ -121,7 +108,6 @@ class _AgendaPanelState extends State<AgendaPanel> {
         Row(children: [
           Expanded(child: Text(todayOnly ? '오늘 일정' : '일정', style: theme.textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant))),
           if (busy) const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-          if (!widget.editing) SizedBox.square(dimension:48,child:menu()),
         ]),
         if (error != null) Text(error!, style: theme.textTheme.bodySmall),
         if (events.isEmpty)

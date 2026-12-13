@@ -42,7 +42,8 @@ class DeskStyle {
           ? const Color(0xff14181f) : Colors.white;
   String encode()=>jsonEncode({'design':design,'color':rgb,'opacity':opacity});
   factory DeskStyle.read(String kind,String? raw){
-    final options=deskDesigns[kind]!;
+    // Unknown/legacy kinds must never crash card rendering.
+    final options=deskDesigns[kind] ?? const {'default':'기본'};
     final initial=DeskStyle(options.keys.first,deskColors.first,100);
     if(raw==null)return initial;
     try{
@@ -292,7 +293,7 @@ class _DotDigits extends CustomPainter {
     final top = (size.height - cell * 7) / 2;
     final pen = Paint()..style = PaintingStyle.fill;
     for (var i = 0; i < chars.length; i++) {
-      final glyph = _glyphs[chars[i]]!;
+      final glyph = _glyphs[chars[i]] ?? _glyphs['0']!;
       pen.color = chars[i] == ':' ? accent : ink;
       for (var r = 0; r < 7; r++) {
         for (var c = 0; c < 5; c++) {

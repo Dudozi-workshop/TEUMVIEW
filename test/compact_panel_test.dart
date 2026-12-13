@@ -33,8 +33,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel(RegExp('일정 펼치기')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.text(title)).maxLines, isNull);
-    expect(tester.getRect(find.byTooltip('일정 옵션')).height,
-        greaterThanOrEqualTo(48));
+    expect(find.byTooltip('일정 옵션'), findsNothing);
     expect(tester.takeException(), isNull);
   });
   for (final design in ['digits', 'ring', 'track']) {

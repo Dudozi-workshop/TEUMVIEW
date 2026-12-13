@@ -18,7 +18,6 @@ import 'focus_timer.dart';
 import 'timer_cards.dart';
 import 'desk_cards.dart';
 import 'desk_style_sheet.dart';
-import 'tile_frame.dart';
 import 'board_store.dart';
 import 'display_policy.dart';
 import 'execution_modes.dart';
@@ -33,6 +32,15 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A broken card must read as an honest empty state on a desk display,
+  // never as Flutter's red error screen.
+  ErrorWidget.builder = (details) => const ColoredBox(
+        color: Colors.transparent,
+        child: Center(
+          child: Text('표시할 수 없어요',
+              style: TextStyle(color: Color(0xff8a8f98), fontSize: 14)),
+        ),
+      );
   final prefs = await SharedPreferences.getInstance();
   if (WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/standby') {
     final store=BoardStore(prefs);
@@ -203,7 +211,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   late String active=store.active;
   late final boards=<bool,Board>{for(final wide in [false,true]) wide:store.load(active,wide)};
   late PanelStacks stacks=store.loadStacks(active);
-  Future<void> switchBoard(String id) async {await store.select(id);if(!mounted)return;setState((){active=id;stacks=store.loadStacks(id);selected=null;preview=null;for(final wide in [false,true]){boards[wide]=store.load(id,wide);undo[wide]!.clear();redo[wide]!.clear();}initialLayouts..clear()..addAll(boards);originalStyles.clear();});}
+  Future<void> switchBoard(String id) async {await store.select(id);if(!mounted)return;setState((){active=id;stacks=store.loadStacks(id);selected=null;for(final wide in [false,true]){boards[wide]=store.load(id,wide);undo[wide]!.clear();redo[wide]!.clear();}initialLayouts..clear()..addAll(boards);originalStyles.clear();});}
   Future<void> renameBoard() async {
     String value=store.name(active);
     final result=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('대시보드 이름 변경'),content:TextFormField(initialValue:value,maxLength:40,onChanged:(v)=>value=v),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,value),child:const Text('저장'))]));
@@ -220,11 +228,13 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   final redo=<bool,List<Board>>{false:[],true:[]};
   final initialLayouts=<bool,Board>{};
   final originalStyles=<String,String?>{};
+  PanelStacks? stacksSnapshot;
   void beginEdit([String? id]){
     if(!editing){
       initialLayouts.clear();
       initialLayouts.addAll(boards);
       originalStyles.clear();
+      stacksSnapshot = stacks;
     }
     setState((){editing=true;selected=id;});
   }
@@ -239,10 +249,13 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     }
     if(!mounted || panel!=active)return;
     boards.addAll(initialLayouts);
+    if (stacksSnapshot != null) {
+      stacks = stacksSnapshot!;
+      store.saveStacks(active, stacks);
+    }
     finishEditing();
   }
   bool editing=false;
-  Tile? preview;
   String? selected;
   DateTime now=DateTime.now();
   Timer? timer;
@@ -323,7 +336,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         children: [
           ListTile(
             title: Text(firstRun ? '어떤 대시보드로 시작할까요?' : '추천 템플릿'),
-            subtitle: Text(firstRun ? '카드를 길게 누르면 언제든 편집할 수 있어요.' : '현재 방향의 배치를 바꿉니다. 실행 취소할 수 있어요.'),
+            subtitle: Text(firstRun ? '화면을 길게 누르면 언제든 편집할 수 있어요.' : '패널 구성을 바꿉니다. 편집 취소로 되돌릴 수 있어요.'),
           ),
           for (final (key, label, icon) in const [
             ('desk', '데스크', Icons.schedule),
@@ -334,7 +347,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             ListTile(
               leading: Icon(icon),
               title: Text(label),
-              subtitle: Text(Board.preset(false, key).tiles.map((t) => widgetLabels[t.kind]!).join(' · ')),
+              subtitle: Text(Board.preset(false, key).tiles.map((t) => widgetLabels[t.kind] ?? t.kind).join(' · ')),
               onTap: () => Navigator.pop(ctx, key),
             ),
           if (firstRun) TextButton(
@@ -357,10 +370,19 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     }
     apply(wide);
     if(choice=='desk' && (firstRun || !widget.prefs.containsKey(store.key(active,!wide))))apply(!wide);
+    // The visible surface is the stacks, so a template must replace
+    // them too (derived from the wide preset, ids preserved).
+    final presetBoard = Board.preset(true, choice);
+    saveStacks(PanelStacks.fromBoard(
+      Board(presetBoard.cols, presetBoard.rows, [
+        for (final t in presetBoard.tiles)
+          Tile('${prefix}_${t.id}', t.kind, t.x, t.y, t.w, t.h),
+      ], desk: presetBoard.desk),
+      wide: true,
+    ));
     setState(() {
       editing = !(firstRun && choice=='desk');
       selected = null;
-      preview = null;
     });
   }
 
@@ -368,49 +390,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   void dispose(){WidgetsBinding.instance.removeObserver(this);dotsTimer?.cancel();timer?.cancel();batterySub?.cancel();super.dispose();}
   void save(bool wide,Board b){setState(()=>boards[wide]=b);widget.prefs.setString(store.key(active,wide),b.encode());}
   void commit(bool wide,Board? b){if(b!=null&&b.encode()==boards[wide]!.encode())return;if(b==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('배치 공간이 부족하거나 다른 위젯과 겹칩니다.'),duration:Duration(seconds:1)));return;}undo[wide]!.add(boards[wide]!);redo[wide]!.clear();save(wide,b);}
-  void history(bool wide,bool back){final from=(back?undo:redo)[wide]!;final to=(back?redo:undo)[wide]!;if(from.isEmpty)return;to.add(boards[wide]!);save(wide,from.removeLast());}
-  void add(bool wide,String kind){final b=boards[wide]!;for(var y=0;y<b.rows;y++){for(var x=0;x<b.cols;x++){final t=Tile(DateTime.now().microsecondsSinceEpoch.toString(),kind,x,y,b.desk?8:2,b.desk?5:2);final next=b.put(t);if(next!=null){commit(wide,next);return;}}}ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('위젯을 추가할 공간이 없습니다.')));}
-  /// Duplicate the selected card into the first free slot, copying its
-  /// content and style. Undo restores the previous board.
-  void duplicateTile(bool wide, Tile tile) {
-    final b = boards[wide]!;
-    final id = DateTime.now().microsecondsSinceEpoch.toString();
-    for (var y = 0; y < b.rows; y++) {
-      for (var x = 0; x < b.cols; x++) {
-        final copy = Tile(id, tile.kind, x, y, tile.w, tile.h);
-        final next = b.put(copy);
-        if (next != null) {
-          for (final prefix in ['content_', 'content_style_']) {
-            final raw = widget.prefs.getString('$prefix${tile.id}');
-            final value = prefix == 'content_style_'
-                ? raw
-                : copiedTimerContent(tile.kind, raw);
-            if (value != null) widget.prefs.setString('$prefix$id', value);
-          }
-          commit(wide, next);
-          setState(() => selected = id);
-          return;
-        }
-      }
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('복제할 공간이 없습니다.')));
-  }
-  /// Hide = remove from this panel; 실행 취소 brings it back. Content and
-  /// style keys are kept so undo restores the card as it was.
-  void hideTile(bool wide, Tile tile) {
-    commit(wide, boards[wide]!.remove(tile.id));
-    setState(() => selected = null);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('${widgetLabels[tile.kind] ?? tile.kind} 카드를 숨겼어요.'),
-      action: SnackBarAction(label: '실행 취소', onPressed: () => history(wide, true)),
-    ));
-  }
   void finishEditing() {
     setState(() {
       editing = false;
       selected = null;
-      preview = null;
       for (final history in [...undo.values, ...redo.values]) {
         history.clear();
       }
@@ -418,11 +401,6 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
 
   String styleKey(Tile t)=>'content_style_${t.id}';
-  DeskStyle? readStyle(Tile t,bool desk) {
-    if(!deskDesigns.containsKey(t.kind))return null;
-    final raw=widget.prefs.getString(styleKey(t));
-    return desk || raw!=null || PanelAppearance(store,active).saved.isNotEmpty ? PanelAppearance(store,active).face(t.id,t.kind) : null;
-  }
   String? get panelPhoto=>widget.prefs.getString('board_photo_$active')??
       (widget.prefs.containsKey('board_set_$active')||widget.prefs.containsKey('board_wall_$active')?null:widget.photo);
   Color backdrop(BuildContext context,bool desk)=>widget.blackout?Colors.black:panelPhoto!=null?const Color(0xff505050):
@@ -442,27 +420,16 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if(!ok)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('카드 디자인을 저장하지 못했어요.')));
   }
   void saveStacks(PanelStacks value){setState(()=>stacks=value);store.saveStacks(active,value);}
-  Future<void> editStacks()async{
-    await showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,
-      builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>FractionallySizedBox(heightFactor:.92,
-        child:PanelStackEditor(stacks:stacks,labels:widgetLabels,
-          onChanged:(value){saveStacks(value);update((){});},
-          onAdd:(panel)async{
-            final kind=await showModalBottomSheet<String>(context:ctx,isScrollControlled:true,builder:(_)=>const WidgetPicker());
-            if(kind==null)return null;
-            final id=DateTime.now().microsecondsSinceEpoch.toString();
-            // Keep a grid tile too so legacy editing/backup see the card.
-            for(final wide in [false,true]){
-              final b=boards[wide]!;
-              outer:
-              for(var y=0;y<b.rows;y++){for(var x=0;x<b.cols;x++){
-                final next=b.put(Tile(id,kind,x,y,b.desk?8:2,b.desk?5:2));
-                if(next!=null){boards[wide]=next;widget.prefs.setString(store.key(active,wide),next.encode());break outer;}
-              }}
-            }
-            return PanelCard(id,kind);
-          }))));
-    if(mounted)setState((){});
+  /// Adding a card creates only a stack entry. The old code also wrote
+  /// a legacy grid tile with the same id, which made the card appear
+  /// twice (grid + stack) — that duplication is gone.
+  Future<PanelCard?> pickCard(int panel) async {
+    final kind = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => const WidgetPicker());
+    if (kind == null) return null;
+    return PanelCard(DateTime.now().microsecondsSinceEpoch.toString(), kind);
   }
   Widget stackCard(PanelCard card){
     final tile=Tile(card.id,card.kind,0,0,1,1);
@@ -473,25 +440,6 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final themed=style==null?face:Theme(data:Theme.of(context).copyWith(brightness:(ink?.computeLuminance()??0)>.5?Brightness.dark:Brightness.light),child:face);
     return GestureDetector(onLongPress:()=>beginEdit(card.id),child:themed);
   }
-  Widget frame(Tile t,Board board,bool wide,double cw,double ch){
-    final style=readStyle(t,board.desk);
-    final brightness=Theme.of(context).brightness;
-    final face=DashboardContent(key:ValueKey(t.id),tile:t,prefs:widget.prefs,now:now,editing:editing||standby,
-      deskStyle:style,deskInk:style?.inkFor(brightness,backdrop(context,board.desk)));
-    final offset = DeskStarterGeometry.cardOffset(
-      starter: board.desk && active == 'default' &&
-          widget.prefs.getString('board_template_$active') == 'deskStart',
-      wide: wide, kind: t.kind, studio: style?.design == 'studio', editing: editing,
-    );
-    return Positioned(key:ValueKey(t.id),left:t.x*cw,top:t.y*ch,width:t.w*cw,height:t.h*ch,
-      child:Padding(padding:EdgeInsets.only(top:offset),
-      child:TileFrame(editing:editing,selected:selected==t.id,surface:style?.surfaceOn(brightness)??widget.surface,
-        radius:16,content:style==null?face:Theme(data:Theme.of(context).copyWith(brightness:style.inkFor(brightness,backdrop(context,board.desk)).computeLuminance()>.5?Brightness.dark:Brightness.light),child:face),
-        select:()=>beginEdit(t.id),
-        preview:(delta,edge)=>setState(()=>preview=delta==null?null:dragTile(t,delta,cw,ch,edge)),
-        commit:(delta,edge)=>commit(wide,boards[wide]!.put(dragTile(t,delta,cw,ch,edge))))));
-  }
-
   @override
   Widget build(BuildContext context) => PopScope<void>(
     canPop: !editing && !standby,
@@ -502,100 +450,49 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final wide=outer.maxWidth>outer.maxHeight;
     final b=boards[wide]!;
     final wall=panelWall(store,active,b.desk);
-    final current=b.tiles.where((t)=>t.id==selected).firstOrNull;
-    final starter = b.desk && active == 'default' &&
-        widget.prefs.getString('board_template_$active') == 'deskStart';
-    final gridInsets = DeskStarterGeometry.gridInsets(
-      starter: starter, wide: wide, height: outer.maxHeight, editing: editing,
-      drift: widget.burnin && !editing ? now.minute % 3 * 2.0 : 0,
-    );
+    // Normal screen is only the panels (StandBy grammar): no edit
+    // button, no labels — long-press enters editing.
+    // Editing is one place only: the panel composition list. The old
+    // grid editor (and its duplicate rendering) is gone.
     return Stack(fit:StackFit.expand,children:[
       if(wall!=null&&panelPhoto==null&&!widget.blackout)Image.asset('assets/desk/$wall.jpg',fit:BoxFit.cover),
-      Column(children:[if(editing) SingleChildScrollView(scrollDirection:Axis.horizontal,child:Material(color:Theme.of(context).colorScheme.surface,child:Row(children:[
-      TextButton(onPressed:finishEditing,child:const Text('완료')),
-      TextButton.icon(onPressed:editStacks,icon:const Icon(Icons.view_column_outlined,size:18),label:const Text('패널 구성')),
-      IconButton(onPressed:cancelEdit,tooltip:'편집 취소',icon:const Icon(Icons.close)),
-      if(current!=null&&deskDesigns.containsKey(current.kind))IconButton(tooltip:'카드 꾸미기',onPressed:()=>customize(current,b.desk),icon:const Icon(Icons.palette_outlined)),
-      if(current!=null)IconButton(tooltip:'위젯 삭제',onPressed:()=>commit(wide,b.remove(current.id)),icon:const Icon(Icons.delete_outline)),
-      IconButton(tooltip:'실행 취소',onPressed:undo[wide]!.isEmpty?null:()=>history(wide,true),icon:const Icon(Icons.undo)),
-      IconButton(tooltip:'다시 실행',onPressed:redo[wide]!.isEmpty?null:()=>history(wide,false),icon:const Icon(Icons.redo)),
-      IconButton(tooltip:'위젯 추가',onPressed:() async {final kind=await showModalBottomSheet<String>(context:context,isScrollControlled:true,builder:(_)=>const WidgetPicker());if(kind!=null&&mounted)add(wide,kind);},icon:const Icon(Icons.add)),
-      PopupMenuButton<String>(tooltip:'대시보드',onSelected:(id)async{if(id=='rename'){await renameBoard();}else if(id=='delete'){await deleteBoard();}else if(id=='+'){await newPanel();}else if(id=='copy'){await store.create(copy:active);await switchBoard(store.active);}else if(id=='prev'||id=='next'){await store.move(active,id=='prev'?-1:1);if(mounted)setState((){});}else if(id=='wall'){await wallPicker();}else{await switchBoard(id);}},itemBuilder:(_)=>[for(final id in store.ids) PopupMenuItem(value:id,child:Text('${store.name(id)}${id==active?" ✓":""}')),const PopupMenuItem(value:'+',child:Text('새 대시보드')),const PopupMenuItem(value:'copy',child:Text('패널 복제')),const PopupMenuItem(value:'wall',child:Text('패널 배경')),if(store.ids.first!=active)const PopupMenuItem(value:'prev',child:Text('앞으로 이동')),if(store.ids.last!=active)const PopupMenuItem(value:'next',child:Text('뒤로 이동')),const PopupMenuItem(value:'rename',child:Text('이름 변경')),if(store.ids.length>1)const PopupMenuItem(value:'delete',child:Text('삭제'))],icon:const Icon(Icons.dashboard_customize)),
-      IconButton(tooltip:'설정',onPressed:widget.onSettings,icon:const Icon(Icons.settings)),
-      IconButton(tooltip:'추천 템플릿', icon:const Icon(Icons.space_dashboard_outlined), onPressed:() => chooseTemplate()),
-      IconButton(tooltip:'배치 초기화',onPressed:(){
-        final template=widget.prefs.getString('board_template_$active');
-        final base=template=='empty'?Board(b.cols,b.rows,[],desk:b.desk):b.desk?Board.preset(wide,template??'desk'):Board.defaults(wide);
-        final tiles=base.tiles.map((t){
-          final existing=b.tiles.where((v)=>v.kind==t.kind).firstOrNull;
-          final id=b.desk?(existing?.id??'${active}_${t.id}'):(active=='default'?t.id:'${active}_${t.id}');
-          return Tile(id,t.kind,t.x,t.y,t.w,t.h);
-        }).toList();
-        commit(wide,Board(base.cols,base.rows,tiles,desk:base.desk));
-      },icon:const Icon(Icons.restart_alt)),
-    ]))),Expanded(child:!editing?GestureDetector(behavior:HitTestBehavior.opaque,
-        onHorizontalDragStart:(_)=>travel=0,
-        onHorizontalDragUpdate:(d)=>travel+=d.delta.dx,
-        onHorizontalDragEnd:(d){final v=d.primaryVelocity??0;if(travel.abs()>44 || v.abs()>320)swipe((travel.abs()>44?travel:v)<0?1:-1);},
-        onLongPress:()=>beginEdit(),
-        child:Padding(padding:const EdgeInsets.only(bottom:52),child:PanelStackView(stacks:stacks,cardBuilder:stackCard,
-          shift:widget.burnin?pixelShiftOffset(now):Offset.zero,
-          onIndexChanged:(panel,index)=>saveStacks(stacks.withIndex(panel,index)))))
-      :Padding(padding:gridInsets,child:LayoutBuilder(builder:(context,c){
-      final cw=c.maxWidth/b.cols,ch=c.maxHeight/b.rows;
-      return GestureDetector(behavior:HitTestBehavior.opaque,
-        onHorizontalDragStart:editing?null:(_)=>travel=0,
-        onHorizontalDragUpdate:editing?null:(d)=>travel+=d.delta.dx,
-        onHorizontalDragEnd:editing?null:(d){final v=d.primaryVelocity??0;if(travel.abs()>44 || v.abs()>320)swipe((travel.abs()>44?travel:v)<0?1:-1);},
-        onLongPress:()=>beginEdit(),child:Stack(fit:StackFit.expand,children:[
-        if(editing) for(var y=0;y<b.rows;y+=b.desk?4:1)for(var x=0;x<b.cols;x+=b.desk?4:1) Positioned(left:x*cw,top:y*ch,width:cw*(b.desk?4:1),height:ch*(b.desk?4:1),child:IgnorePointer(child:Container(margin:const EdgeInsets.all(2),decoration:BoxDecoration(border:Border.all(color:Theme.of(context).dividerColor.withAlpha(60)))))),
-        for(final t in b.tiles) frame(t,b,wide,cw,ch),
-        if(editing&&preview!=null&&preview!.w>0&&preview!.h>0) Positioned(left:preview!.x*cw,top:preview!.y*ch,width:preview!.w*cw,height:preview!.h*ch,child:IgnorePointer(child:Container(decoration:BoxDecoration(color:(b.fits(preview!)?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.error).withAlpha(45),border:Border.all(color:b.fits(preview!)?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.error,width:2)))))
-      ]));
-    }))),
-      if(editing) Material(color:Theme.of(context).colorScheme.surface,child:Column(mainAxisSize:MainAxisSize.min,children:[
-        if(current!=null) SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-          const SizedBox(width:8),
-          Text(widgetLabels[current.kind]??current.kind,style:Theme.of(context).textTheme.labelLarge),
-          const SizedBox(width:8),
-          if(deskDesigns.containsKey(current.kind)) TextButton.icon(onPressed:()=>customize(current,b.desk),icon:const Icon(Icons.palette_outlined,size:18),label:const Text('설정')),
-          TextButton.icon(onPressed:()=>duplicateTile(wide,current),icon:const Icon(Icons.copy_outlined,size:18),label:const Text('복제')),
-          TextButton.icon(onPressed:()=>hideTile(wide,current),icon:const Icon(Icons.visibility_off_outlined,size:18),label:const Text('숨기기')),
-          TextButton.icon(onPressed:(){commit(wide,b.remove(current.id));setState(()=>selected=null);},icon:const Icon(Icons.delete_outline,size:18),label:const Text('삭제')),
-          const SizedBox(width:8),
-        ])),
-        SizedBox(height:72,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:8,vertical:6),children:[
-          for(final kind in widgetKinds) Padding(padding:const EdgeInsets.only(right:8),child:InkWell(
-            borderRadius:BorderRadius.circular(16),
-            onTap:()=>add(wide,kind),
-            child:Container(width:76,decoration:BoxDecoration(
-              color:Theme.of(context).colorScheme.surface,
-              borderRadius:BorderRadius.circular(16),
-              border:Border.all(color:Theme.of(context).colorScheme.onSurface.withAlpha(18))),
-              child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-                Icon(WidgetPicker.icons[kind]??Icons.widgets_outlined,size:20,color:Theme.of(context).colorScheme.primary),
-                const SizedBox(height:4),
-                Text(widgetLabels[kind]??kind,maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelSmall),
-              ])))),
-        ])),
-      ])),
-    ]),
-      if (!editing && !standby)
-        Positioned(
-          left: 10,
-          bottom: 4,
-          child: TextButton.icon(
-            onPressed: () => beginEdit(),
-            icon: const Icon(Icons.edit_outlined, size: 17),
-            label: const Text('편집'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(76, 48),
-              backgroundColor: wall == 'dusk' ? const Color(0xff22332b) : Theme.of(context).colorScheme.surface,
-              foregroundColor: wall == 'dusk' ? const Color(0xffd5e6d9) : Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
+      if(!editing)
+        GestureDetector(behavior:HitTestBehavior.opaque,
+          onHorizontalDragStart:(_)=>travel=0,
+          onHorizontalDragUpdate:(d)=>travel+=d.delta.dx,
+          onHorizontalDragEnd:(d){final v=d.primaryVelocity??0;if(travel.abs()>44 || v.abs()>320)swipe((travel.abs()>44?travel:v)<0?1:-1);},
+          // Long-press only (StandBy grammar): a double-tap recognizer
+          // here would delay/swallow taps on card controls.
+          onLongPress:()=>beginEdit(),
+          child:PanelStackView(stacks:stacks,cardBuilder:stackCard,
+            shift:widget.burnin?pixelShiftOffset(now):Offset.zero,
+            onIndexChanged:(panel,index)=>saveStacks(stacks.withIndex(panel,index))))
+      else
+        ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: Column(children:[
+            Row(children:[
+              TextButton(onPressed:finishEditing,child:const Text('완료')),
+              Expanded(child:Text(store.name(active),textAlign:TextAlign.center,
+                style:Theme.of(context).textTheme.labelMedium)),
+              IconButton(tooltip:'추천 템플릿',icon:const Icon(Icons.space_dashboard_outlined,size:20),onPressed:()=>chooseTemplate()),
+              PopupMenuButton<String>(tooltip:'대시보드',onSelected:(id)async{if(id=='rename'){await renameBoard();}else if(id=='delete'){await deleteBoard();}else if(id=='+'){await newPanel();}else if(id=='copy'){await store.create(copy:active);await switchBoard(store.active);}else if(id=='prev'||id=='next'){await store.move(active,id=='prev'?-1:1);if(mounted)setState((){});}else if(id=='wall'){await wallPicker();}else{await switchBoard(id);}},itemBuilder:(_)=>[for(final id in store.ids) PopupMenuItem(value:id,child:Text('${store.name(id)}${id==active?" ✓":""}')),const PopupMenuItem(value:'+',child:Text('새 대시보드')),const PopupMenuItem(value:'copy',child:Text('패널 복제')),const PopupMenuItem(value:'wall',child:Text('패널 배경')),if(store.ids.first!=active)const PopupMenuItem(value:'prev',child:Text('앞으로 이동')),if(store.ids.last!=active)const PopupMenuItem(value:'next',child:Text('뒤로 이동')),const PopupMenuItem(value:'rename',child:Text('이름 변경')),if(store.ids.length>1)const PopupMenuItem(value:'delete',child:Text('삭제'))],icon:const Icon(Icons.more_horiz,size:20)),
+              IconButton(tooltip:'설정',onPressed:widget.onSettings,icon:const Icon(Icons.settings_outlined,size:20)),
+              IconButton(onPressed:cancelEdit,tooltip:'편집 취소',icon:const Icon(Icons.close,size:20)),
+            ]),
+            const Divider(height:1),
+            Expanded(child:PanelStackEditor(
+              stacks:stacks,labels:widgetLabels,selectedId:selected,
+              onChanged:saveStacks,onAdd:pickCard,
+              onCardTap:(card){
+                setState(()=>selected=card.id);
+                if(deskDesigns.containsKey(card.kind)){
+                  customize(Tile(card.id,card.kind,0,0,1,1),true);
+                }
+              })),
+          ]),
         ),
-      if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:7,height:7,margin:const EdgeInsets.all(3),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.onSurface.withAlpha(90)))])))),
+      if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:5,height:5,margin:const EdgeInsets.all(2.5),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.onSurface.withAlpha(70)))])))),
       if(standby)GestureDetector(behavior:HitTestBehavior.opaque,onTap:(){resetIdle();setState(()=>standby=false);},child:PanelDisplay(store:store,standby:true)),
     ]);
   }))]))));

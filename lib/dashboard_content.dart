@@ -213,14 +213,11 @@ class _ContentState extends State<DashboardContent> {
                       style: theme.labelMedium,
                     ),
                   ),
-                  if (!widget.editing)
+                  if (!widget.editing && isTask)
                     IconButton(
                       tooltip: label,
-                      icon: Icon(
-                        isTask ? Icons.add : Icons.edit_outlined,
-                        size: 21,
-                      ),
-                      onPressed: isTask ? addTask : editMemo,
+                      icon: const Icon(Icons.add, size: 21),
+                      onPressed: addTask,
                     ),
                 ],
               ),
@@ -249,6 +246,12 @@ class _ContentState extends State<DashboardContent> {
                         Expanded(
                           child: InkWell(
                             onTap: widget.editing ? null : () => toggle(i),
+                            onLongPress: widget.editing
+                                ? null
+                                : () {
+                                    items.removeAt(i);
+                                    save(jsonEncode(items));
+                                  },
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(minHeight: 48),
                               child: Row(
@@ -289,15 +292,7 @@ class _ContentState extends State<DashboardContent> {
                             ),
                           ),
                         ),
-                        if (!widget.editing)
-                          IconButton(
-                            tooltip: '할 일 삭제',
-                            icon: const Icon(Icons.close, size: 17),
-                            onPressed: () {
-                              items.removeAt(i);
-                              save(jsonEncode(items));
-                            },
-                          ),
+
                       ],
                     ),
                 ],
@@ -316,7 +311,7 @@ class _ContentState extends State<DashboardContent> {
       return AccessoryCard(phone:level,charging:batteryState==BatteryState.charging,active:!widget.editing);
     }
     if(style!=null && ['clock','calendar','battery','weather'].contains(widget.tile.kind)){
-      return DeskFace(kind:widget.tile.kind,style:style,now:now,ink:widget.deskInk!,accent:Theme.of(context).colorScheme.primary,
+      return DeskFace(kind:widget.tile.kind,style:style,now:now,ink:widget.deskInk ?? Theme.of(context).colorScheme.onSurface,accent:Theme.of(context).colorScheme.primary,
         weather:weather,weatherStatus:weatherBusy?'기온 확인 중':weatherError?'다시 시도':'위치 설정',
         weatherDetail:weatherError&&weather!=null?'${two(weather!.fetchedAt.hour)}:${two(weather!.fetchedAt.minute)} 기준':null,
         battery:level,charging:batteryState==BatteryState.charging,onWeatherTap:widget.editing?null:weatherOptions);
