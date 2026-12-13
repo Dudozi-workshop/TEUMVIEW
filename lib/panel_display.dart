@@ -131,6 +131,10 @@ class _PanelDisplayState extends State<PanelDisplay> {
                 PanelStackView(
                   stacks: store.loadStacks(id),
                   interactive: false,
+                  // Auto-rotate still runs on the standby surface;
+                  // persist the index so the 1s tick rebuild keeps it.
+                  onIndexChanged: (panel, index) => store.saveStacks(
+                      id, store.loadStacks(id).withIndex(panel, index)),
                   shift: ExecutionSettings.fromPrefs(store.prefs)
                           .pixelShift(
                               store.prefs.getBool('burnin') ?? false)

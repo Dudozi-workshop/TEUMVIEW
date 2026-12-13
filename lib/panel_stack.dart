@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -37,13 +38,22 @@ class PanelStacks {
     this.second = const [],
     this.firstIndex = 0,
     this.secondIndex = 0,
+    this.firstRotateSeconds = 0,
+    this.secondRotateSeconds = 0,
   });
   final bool single;
   final List<PanelCard> first, second;
   final int firstIndex, secondIndex;
 
+  /// Auto-rotate interval per panel in seconds; 0 is off (default).
+  /// Only [rotateOptions] values are kept.
+  final int firstRotateSeconds, secondRotateSeconds;
+  static const rotateOptions = [0, 10, 30, 60];
+
   List<PanelCard> stack(int panel) => panel == 0 ? first : second;
   int indexOf(int panel) => panel == 0 ? firstIndex : secondIndex;
+  int rotateSeconds(int panel) =>
+      panel == 0 ? firstRotateSeconds : secondRotateSeconds;
 
   PanelStacks copyWith({
     bool? single,
@@ -51,6 +61,8 @@ class PanelStacks {
     List<PanelCard>? second,
     int? firstIndex,
     int? secondIndex,
+    int? firstRotateSeconds,
+    int? secondRotateSeconds,
   }) {
     // A card id may exist once only. Legacy data (grid tile + stack
     // entry for the same id, or a duplicated stored stack) must not
@@ -70,11 +82,21 @@ class PanelStacks {
       second: List.unmodifiable(s),
       firstIndex: clampIndex(f, firstIndex ?? this.firstIndex),
       secondIndex: clampIndex(s, secondIndex ?? this.secondIndex),
+      firstRotateSeconds: _rotate(firstRotateSeconds ?? this.firstRotateSeconds),
+      secondRotateSeconds:
+          _rotate(secondRotateSeconds ?? this.secondRotateSeconds),
     );
   }
 
   PanelStacks withIndex(int panel, int index) =>
       panel == 0 ? copyWith(firstIndex: index) : copyWith(secondIndex: index);
+
+  PanelStacks withRotate(int panel, int seconds) => panel == 0
+      ? copyWith(firstRotateSeconds: seconds)
+      : copyWith(secondRotateSeconds: seconds);
+
+  static int _rotate(int seconds) =>
+      rotateOptions.contains(seconds) ? seconds : 0;
 
   PanelStacks addCard(int panel, PanelCard card) => panel == 0
       ? copyWith(first: [...first, card])
@@ -133,6 +155,8 @@ class PanelStacks {
         'second': [for (final c in second) c.toJson()],
         'firstIndex': firstIndex,
         'secondIndex': secondIndex,
+        if (firstRotateSeconds != 0) 'firstRotate': firstRotateSeconds,
+        if (secondRotateSeconds != 0) 'secondRotate': secondRotateSeconds,
       });
 
   static PanelStacks? decode(String? raw) {
@@ -155,6 +179,10 @@ class PanelStacks {
         firstIndex: data['firstIndex'] is int ? data['firstIndex'] as int : 0,
         secondIndex:
             data['secondIndex'] is int ? data['secondIndex'] as int : 0,
+        firstRotateSeconds:
+            data['firstRotate'] is int ? data['firstRotate'] as int : 0,
+        secondRotateSeconds:
+            data['secondRotate'] is int ? data['secondRotate'] as int : 0,
       ).copyWith();
     } catch (_) {
       return null;
@@ -195,11 +223,16 @@ class PanelStackView extends StatefulWidget {
     this.onIndexChanged,
     this.interactive = true,
     this.shift = Offset.zero,
+    this.autoRotate = true,
   });
   final PanelStacks stacks;
   final Widget Function(PanelCard card) cardBuilder;
   final void Function(int panel, int index)? onIndexChanged;
   final bool interactive;
+
+  /// Honour each panel's auto-rotate interval. Off in the editor
+  /// preview so composition stays still while editing.
+  final bool autoRotate;
 
   /// Burn-in pixel shift applied to card padding.
   final Offset shift;
@@ -210,9 +243,47 @@ class PanelStackView extends StatefulWidget {
 
 class _PanelStackViewState extends State<PanelStackView> {
   final controllers = <int, PageController>{};
+  final rotateTimers = <int, Timer>{};
 
   PageController controllerFor(int panel) => controllers.putIfAbsent(
       panel, () => PageController(initialPage: widget.stacks.indexOf(panel)));
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleRotations();
+  }
+
+  void _scheduleRotations() {
+    for (final panel in [0, 1]) {
+      rotateTimers.remove(panel)?.cancel();
+      final seconds = widget.stacks.rotateSeconds(panel);
+      if (!widget.autoRotate || seconds <= 0) continue;
+      if (widget.stacks.stack(panel).length < 2) continue;
+      if (widget.stacks.single && panel == 1) continue;
+      rotateTimers[panel] =
+          Timer(Duration(seconds: seconds), () => _rotate(panel));
+    }
+  }
+
+  void _rotate(int panel) {
+    if (!mounted) return;
+    final cards = widget.stacks.stack(panel);
+    if (cards.length < 2) return;
+    final controller = controllers[panel];
+    final current = controller?.hasClients == true
+        ? (controller!.page?.round() ?? widget.stacks.indexOf(panel))
+        : widget.stacks.indexOf(panel);
+    final next = (current + 1) % cards.length;
+    if (controller?.hasClients == true) {
+      controller!.animateToPage(next,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOut);
+    } else {
+      widget.onIndexChanged?.call(panel, next);
+    }
+    _scheduleRotations();
+  }
 
   @override
   void didUpdateWidget(PanelStackView old) {
@@ -221,15 +292,30 @@ class _PanelStackViewState extends State<PanelStackView> {
       final controller = controllers[panel];
       if (controller == null || !controller.hasClients) continue;
       final target = widget.stacks.indexOf(panel);
-      final page = controller.page?.round();
-      if (page != null && page != target) {
+      // Only follow external index changes. Rebuilds carrying the old
+      // index (1s clock tick, standby) must not undo a rotation or a
+      // swipe the parent has not stored yet.
+      if (target != old.stacks.indexOf(panel) &&
+          controller.page?.round() != target) {
         controller.jumpToPage(target);
       }
+    }
+    if (old.stacks.firstRotateSeconds != widget.stacks.firstRotateSeconds ||
+        old.stacks.secondRotateSeconds !=
+            widget.stacks.secondRotateSeconds ||
+        old.stacks.single != widget.stacks.single ||
+        old.autoRotate != widget.autoRotate ||
+        old.stacks.first.length != widget.stacks.first.length ||
+        old.stacks.second.length != widget.stacks.second.length) {
+      _scheduleRotations();
     }
   }
 
   @override
   void dispose() {
+    for (final t in rotateTimers.values) {
+      t.cancel();
+    }
     for (final c in controllers.values) {
       c.dispose();
     }
@@ -263,7 +349,10 @@ class _PanelStackViewState extends State<PanelStackView> {
                 ? const PageScrollPhysics()
                 : const NeverScrollableScrollPhysics(),
             itemCount: cards.length,
-            onPageChanged: (page) => widget.onIndexChanged?.call(which, page),
+            onPageChanged: (page) {
+              widget.onIndexChanged?.call(which, page);
+              _scheduleRotations();
+            },
             itemBuilder: (context, i) => Padding(
               padding: EdgeInsets.fromLTRB(
                   20 + widget.shift.dx,
@@ -484,6 +573,35 @@ class PanelStackEditor extends StatelessWidget {
               ),
             ]),
           ),
+          // Auto-rotate per panel, off by default.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 16, 2),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                Text('자동 교체',
+                    style: TextStyle(color: muted, fontSize: 12)),
+                const SizedBox(width: 8),
+                for (final seconds in PanelStacks.rotateOptions)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      key: ValueKey('rotate_${panel}_$seconds'),
+                      label: Text(seconds == 0
+                          ? '꺼짐'
+                          : seconds < 60
+                              ? '$seconds초'
+                              : '1분'),
+                      labelStyle: const TextStyle(fontSize: 12),
+                      visualDensity: VisualDensity.compact,
+                      selected: stacks.rotateSeconds(panel) == seconds,
+                      onSelected: (_) =>
+                          onChanged(stacks.withRotate(panel, seconds)),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
           Expanded(
             child: ListView(
               key: ValueKey('stack_list_$panel'),
@@ -573,6 +691,7 @@ class PanelStackEditor extends StatelessWidget {
                     child: PanelStackView(
                       stacks: stacks,
                       interactive: false,
+                      autoRotate: false,
                       cardBuilder: previewBuilder ??
                           (card) => Center(
                                 child: Text(labels[card.kind] ?? card.kind,

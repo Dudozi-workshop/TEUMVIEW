@@ -21,6 +21,7 @@ import 'desk_style_sheet.dart';
 import 'board_store.dart';
 import 'display_policy.dart';
 import 'execution_modes.dart';
+import 'live_card.dart';
 import 'package:battery_plus/battery_plus.dart';
 import 'dashboard_content.dart';
 import 'calendar_widgets.dart';
@@ -81,13 +82,15 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
   late bool onboardingDone = widget.prefs.getBool('onboarding_seen') == true;
   late bool night = widget.prefs.getBool('night') ?? false;
   Timer? nightTimer;
+  Timer? brightenTimer;
+  DateTime? brightenedUntil;
   late CustomSkin custom=CustomSkin.decode(widget.prefs.getString('custom_skin')); 
   int revision=0;
   late double? brightness=widget.prefs.getDouble('brightness');
   late bool lowPower=widget.prefs.getBool('low_power')??false;
   Future<void> applyBrightness() async {
     try {
-      final value=effectiveBrightness(brightness,dimming:dimming);
+      final value=effectiveBrightness(brightness,dimming:dimming,brightenedUntil:brightenedUntil);
       if(value==null){await ScreenBrightness.instance.resetApplicationScreenBrightness();}
       else {await ScreenBrightness.instance.setApplicationScreenBrightness(value.clamp(0.05,1.0).toDouble());}
     } catch(e) {debugPrint('Brightness unavailable: $e');}
@@ -106,9 +109,21 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
     WakelockPlus.toggle(enable:effectiveAwake);
     applyBrightness();
   }
+  /// Night dimming only: a tap lifts brightness briefly, then the
+  /// cap settles back on its own. No chrome is shown for this.
+  void nightTap() {
+    if (!dimming) return;
+    brightenedUntil = DateTime.now().add(nightBrightenFor);
+    applyBrightness();
+    brightenTimer?.cancel();
+    brightenTimer = Timer(nightBrightenFor, () {
+      brightenedUntil = null;
+      applyBrightness();
+    });
+  }
   @override
   void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); applyBrightness(); WakelockPlus.toggle(enable: effectiveAwake); var wasDimming=dimming; nightTimer=Timer.periodic(const Duration(minutes:1),(_){if(!mounted)return; if(dimming!=wasDimming){wasDimming=dimming;applyBrightness();} if(effectiveNight)setState((){});}); }
-  @override void dispose(){WidgetsBinding.instance.removeObserver(this);nightTimer?.cancel();super.dispose();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);nightTimer?.cancel();brightenTimer?.cancel();super.dispose();}
   @override void didChangePlatformBrightness(){if(mounted&&mode==SkinMode.auto)setState((){});}
   void setMode(SkinMode value){setState(()=>mode=value);widget.prefs.setString('theme_mode',value.name);if(value!=SkinMode.auto)widget.prefs.setString('skin',value==SkinMode.dark&&oled?'oled':value.name);}
   void setAccent(AccentTheme value){setState(()=>accentTheme=value);widget.prefs.setString('accent_theme',value.id);}
@@ -129,7 +144,7 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
     final base=isNightActive?SkinStyle.resolve('oled'):SkinStyle.forMode(mode,accentTheme,systemBrightness:WidgetsBinding.instance.platformDispatcher.platformBrightness,oled:oled);
     final style = effective.apply(base);
     final surface = style.surface;
-    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: !onboardingDone ? Builder(builder: (context) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode, onFinished: applyOnboarding)) : Builder(builder: (context) => Dashboard(key:ValueKey(revision), prefs: widget.prefs, surface: surface.withValues(alpha: style.cardOpacity), radius:style.radius, photo:effective.photo, blackout:isNightActive, burnin:effectiveBurnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
+    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: !onboardingDone ? Builder(builder: (context) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode, onFinished: applyOnboarding)) : Builder(builder: (context) => Dashboard(key:ValueKey(revision), onNightTap: nightTap, prefs: widget.prefs, surface: surface.withValues(alpha: style.cardOpacity), radius:style.radius, photo:effective.photo, blackout:isNightActive, burnin:effectiveBurnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
 SwitchListTile(title:const Text('저전력 모드'),subtitle:const Text('시계 갱신을 분 단위로 변경'),value:lowPower,onChanged:(v){setState(()=>lowPower=v);update((){});widget.prefs.setBool('low_power',v);}),
 ListTile(title:Text(brightness==null?'시스템 밝기':'화면 밝기 ${(brightness!*100).round()}%'),subtitle:Slider(min:0.05,max:1,value:brightness??0.5,onChanged:(v){setState(()=>brightness=v);update((){});},onChangeEnd:(v)async{await widget.prefs.setDouble('brightness',v);await applyBrightness();}),trailing:IconButton(tooltip:'시스템 밝기 복원',icon:const Icon(Icons.restart_alt),onPressed:()async{setState(()=>brightness=null);update((){});await widget.prefs.remove('brightness');await applyBrightness();})), const SettingsSection('스킨'),ListTile(title:const Text('사용자 스킨'),onTap:()async{final result=await showModalBottomSheet<CustomSkin>(context:context,isScrollControlled:true,builder:(_)=>CustomSkinEditor(initial:custom));if(result!=null&&mounted){await widget.prefs.setString('custom_skin',result.encode());if(mounted)setState(()=>custom=result);}}), const SettingsSection('화면 보호'),ListTile(leading:const Icon(Icons.bedtime_outlined),title:const Text('충전·대기 화면'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>StandbySettings(store:store,onChanged:reloadExecution)))),SwitchListTile(title:const Text('번인 완화 위치 이동'),value:burnin,onChanged:(v){setState(()=>burnin=v);update((){});widget.prefs.setBool('burnin',v);}), const SettingsSection('외부 연동'),ListTile(title:const Text('Google Calendar'),subtitle:const Text('읽기 전용 · 일정 연동'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CalendarSettingsPage(prefs:widget.prefs)))), const SettingsSection('데이터 관리'),ListTile(title:const Text('백업 파일 저장'),onTap:()async{try{final personal=await showDialog<bool>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('백업할 항목'),children:[
  SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,false),child:const Text('구성·디자인만 저장')),
@@ -141,7 +156,8 @@ const SettingsSection('화면 유지'),SwitchListTile(title: const Text('야간 
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.prefs, required this.surface, required this.onSettings, required this.burnin,required this.lowPower,required this.radius,required this.photo,this.blackout=false});
+  const Dashboard({super.key, required this.prefs, required this.surface, required this.onSettings, required this.burnin,required this.lowPower,required this.radius,required this.photo,this.blackout=false,this.onNightTap});
+  final VoidCallback? onNightTap;
   final SharedPreferences prefs;
   final Color surface;
   final double radius;
@@ -229,6 +245,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   final initialLayouts=<bool,Board>{};
   final originalStyles=<String,String?>{};
   PanelStacks? stacksSnapshot;
+  String? dismissedLiveKey;
   void beginEdit([String? id]){
     if(!editing){
       initialLayouts.clear();
@@ -431,6 +448,52 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if (kind == null) return null;
     return PanelCard(DateTime.now().microsecondsSinceEpoch.toString(), kind);
   }
+  /// Live card: a running timer or an imminent event surfaces large
+  /// over the panels, reusing its existing card. Cards already
+  /// visible in their panel are left alone.
+  LiveCandidate? liveCandidate() {
+    final visible = <String>{
+      if (stacks.first.isNotEmpty) stacks.first[stacks.firstIndex].id,
+      if (!stacks.single && stacks.second.isNotEmpty)
+        stacks.second[stacks.secondIndex].id,
+    };
+    final candidates = <LiveCandidate>[];
+    for (final card in [...stacks.first, ...stacks.second]) {
+      if (card.kind == 'timer' || card.kind == 'quickTimer') {
+        final end = runningTimerEnd(
+            card.kind, widget.prefs.getString('content_${card.id}') ?? '', now);
+        if (end != null) {
+          candidates.add(LiveCandidate(
+            card: card,
+            label: '타이머 실행 중',
+            triggerAt: end,
+            key: '${card.id}@${end.millisecondsSinceEpoch}',
+          ));
+        }
+      } else if (card.kind == 'agenda') {
+        final upcoming = CalendarService.instance
+            .cached(widget.prefs)
+            .where((e) =>
+                !e.allDay &&
+                e.end.isAfter(now) &&
+                e.start.isBefore(now.add(liveEventWindow)))
+            .toList();
+        if (upcoming.isNotEmpty) {
+          final event = upcoming.first;
+          final hh = event.start.hour.toString().padLeft(2, '0');
+          final mm = event.start.minute.toString().padLeft(2, '0');
+          candidates.add(LiveCandidate(
+            card: card,
+            label: event.start.isAfter(now) ? '곧 일정 · $hh:$mm' : '진행 중 일정',
+            triggerAt: event.start,
+            key: '${card.id}@${event.id}@${event.start.millisecondsSinceEpoch}',
+          ));
+        }
+      }
+    }
+    return pickLiveCard(candidates,
+        visibleCardIds: visible, dismissedKey: dismissedLiveKey);
+  }
   Widget stackCard(PanelCard card){
     final tile=Tile(card.id,card.kind,0,0,1,1);
     final style=deskDesigns.containsKey(card.kind)?PanelAppearance(store,active).face(card.id,card.kind):null;
@@ -438,7 +501,24 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final ink=style?.inkFor(brightness,backdrop(context,true));
     final face=DashboardContent(key:ValueKey(card.id),tile:tile,prefs:widget.prefs,now:now,editing:false,deskStyle:style,deskInk:ink);
     final themed=style==null?face:Theme(data:Theme.of(context).copyWith(brightness:(ink?.computeLuminance()??0)>.5?Brightness.dark:Brightness.light),child:face);
-    return GestureDetector(onLongPress:()=>beginEdit(card.id),child:themed);
+    // Favorite clock faces: a vertical swipe on the clock cycles only
+    // the starred faces. With fewer than two favorites there is no
+    // recognizer here, so the panel stack swipe keeps working.
+    final favStyle = card.kind=='clock' && (style?.favorites.length??0)>=2
+        ? style : null;
+    return GestureDetector(
+      onLongPress:()=>beginEdit(card.id),
+      onVerticalDragEnd: favStyle==null ? null : (details) async {
+        final velocity=details.primaryVelocity??0;
+        if(velocity.abs()<120)return;
+        final next=favStyle.cycleFavorite(velocity<0?1:-1);
+        if(next==null)return;
+        originalStyles.putIfAbsent('content_style_${card.id}',
+            ()=>widget.prefs.getString('content_style_${card.id}'));
+        await widget.prefs.setString('content_style_${card.id}',next.encode());
+        if(mounted)setState((){});
+      },
+      child:themed);
   }
   @override
   Widget build(BuildContext context) => PopScope<void>(
@@ -446,7 +526,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop && standby){resetIdle();setState(()=>standby=false);}else if (!didPop && editing) finishEditing();
     },
-    child: Scaffold(body:Listener(onPointerDown:(_)=>resetIdle(),onPointerMove:(_)=>resetIdle(),child:Stack(fit:StackFit.expand,children:[if(panelPhoto!=null&&!widget.blackout) Image.file(File(panelPhoto!),fit:BoxFit.cover,errorBuilder:(_,__,___)=>const SizedBox.shrink()),if(panelPhoto!=null&&!widget.blackout) const ColoredBox(color:Color(0x55000000)),SafeArea(child:LayoutBuilder(builder:(context,outer){
+    child: Scaffold(body:Listener(onPointerDown:(_){resetIdle();widget.onNightTap?.call();},onPointerMove:(_)=>resetIdle(),child:Stack(fit:StackFit.expand,children:[if(panelPhoto!=null&&!widget.blackout) Image.file(File(panelPhoto!),fit:BoxFit.cover,errorBuilder:(_,__,___)=>const SizedBox.shrink()),if(panelPhoto!=null&&!widget.blackout) const ColoredBox(color:Color(0x55000000)),SafeArea(child:LayoutBuilder(builder:(context,outer){
     final wide=outer.maxWidth>outer.maxHeight;
     final b=boards[wide]!;
     final wall=panelWall(store,active,b.desk);
@@ -493,6 +573,33 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           ]),
         ),
       if(dots && !editing)Align(alignment:Alignment.bottomCenter,child:IgnorePointer(child:Padding(padding:const EdgeInsets.only(bottom:6),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final id in store.ids)Container(width:5,height:5,margin:const EdgeInsets.all(2.5),decoration:BoxDecoration(shape:BoxShape.circle,color:id==active?Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.onSurface.withAlpha(70)))])))),
+      if(!editing && !standby) if(liveCandidate() case final live?)
+        Align(alignment:Alignment.bottomCenter,child:Padding(
+          padding:const EdgeInsets.fromLTRB(16,0,16,14),
+          child:Container(
+            key:const ValueKey('live_card'),
+            constraints:const BoxConstraints(maxWidth:560),
+            height:(MediaQuery.sizeOf(context).height*.42).clamp(140.0,220.0),
+            decoration:BoxDecoration(
+              color:Theme.of(context).scaffoldBackgroundColor,
+              border:Border.all(color:Theme.of(context).dividerColor),
+              borderRadius:BorderRadius.circular(16)),
+            padding:const EdgeInsets.fromLTRB(18,6,6,12),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Row(children:[
+                Container(width:6,height:6,decoration:BoxDecoration(
+                  shape:BoxShape.circle,color:Theme.of(context).colorScheme.primary)),
+                const SizedBox(width:8),
+                Expanded(child:Text(live.label,
+                  style:Theme.of(context).textTheme.labelMedium)),
+                IconButton(tooltip:'닫기',visualDensity:VisualDensity.compact,
+                  icon:const Icon(Icons.close,size:16),
+                  onPressed:()=>setState(()=>dismissedLiveKey=live.key)),
+              ]),
+              Expanded(child:stackCard(live.card)),
+            ]),
+          ),
+        )),
       if(standby)GestureDetector(behavior:HitTestBehavior.opaque,onTap:(){resetIdle();setState(()=>standby=false);},child:PanelDisplay(store:store,standby:true)),
     ]);
   }))]))));

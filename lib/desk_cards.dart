@@ -22,9 +22,38 @@ const deskColors = [0xff11161f,0xffffffff,0xff1b2432,0xffe8a33d,0xff5fd3b3];
 const deskDefaultSurface = 0xff11161f;
 
 class DeskStyle {
-  const DeskStyle(this.design,this.rgb,this.opacity);
+  const DeskStyle(this.design,this.rgb,this.opacity,
+      {this.favorites = const []});
   final String design;
   final int rgb,opacity;
+
+  /// Favorite clock faces (design ids), marked in the style sheet.
+  /// On the normal screen a vertical swipe on the clock cycles only
+  /// these; empty means the panel swipe keeps its usual meaning.
+  final List<String> favorites;
+
+  DeskStyle copyWith({String? design, int? rgb, int? opacity,
+          List<String>? favorites}) =>
+      DeskStyle(design ?? this.design, rgb ?? this.rgb,
+          opacity ?? this.opacity,
+          favorites: favorites ?? this.favorites);
+
+  DeskStyle toggleFavorite(String id) => copyWith(favorites: [
+        for (final f in favorites)
+          if (f != id) f,
+        if (!favorites.contains(id)) id,
+      ]);
+
+  /// Next favorite face in swipe [direction] (+1 up / -1 down), or
+  /// null when fewer than two favorites are marked.
+  DeskStyle? cycleFavorite(int direction) {
+    if (favorites.length < 2) return null;
+    final at = favorites.indexOf(design);
+    final next = at < 0
+        ? (direction >= 0 ? favorites.first : favorites.last)
+        : favorites[(at + (direction >= 0 ? 1 : -1)) % favorites.length];
+    return copyWith(design: next);
+  }
   Color get surface => Color(rgb).withAlpha((255*opacity/100).round());
   bool get isDefaultSurface => rgb == deskDefaultSurface;
   /// The confirmed card face: navy card with white ink in dark mode,
@@ -40,7 +69,8 @@ class DeskStyle {
   Color inkOn(Color background) =>
       Color.alphaBlend(surface,background).computeLuminance()>.32
           ? const Color(0xff14181f) : Colors.white;
-  String encode()=>jsonEncode({'design':design,'color':rgb,'opacity':opacity});
+  String encode()=>jsonEncode({'design':design,'color':rgb,'opacity':opacity,
+      if(favorites.isNotEmpty)'favorites':favorites});
   factory DeskStyle.read(String kind,String? raw){
     // Unknown/legacy kinds must never crash card rendering.
     final options=deskDesigns[kind] ?? const {'default':'기본'};
@@ -50,9 +80,13 @@ class DeskStyle {
       final data=jsonDecode(raw);
       if(data is! Map)return initial;
       final rgb=data['color'],opacity=data['opacity'];
+      final favs=data['favorites'];
       return DeskStyle(options.containsKey(data['design'])?data['design'] as String:initial.design,
           rgb is int && rgb>=0xff000000 && rgb<=0xffffffff?rgb:initial.rgb,
-          opacity is int && opacity>=0 && opacity<=100?opacity:initial.opacity);
+          opacity is int && opacity>=0 && opacity<=100?opacity:initial.opacity,
+          favorites: favs is List
+              ? [for(final f in favs) if(f is String && options.containsKey(f)) f]
+              : const []);
     }catch(_){return initial;}
   }
 }

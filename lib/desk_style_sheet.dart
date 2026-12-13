@@ -13,7 +13,7 @@ class DeskStyleSheet extends StatefulWidget {
 class _DeskStyleSheetState extends State<DeskStyleSheet>{
   late DeskStyle style=widget.initial;
   void change({String? design,int? color,int? opacity})=>setState((){
-    style=DeskStyle(design??style.design,color??style.rgb,opacity??style.opacity);
+    style=style.copyWith(design:design,rgb:color,opacity:opacity);
   });
   @override Widget build(BuildContext context){
     final options=deskDesigns[widget.kind] ?? const {'default':'기본'};
@@ -31,8 +31,32 @@ class _DeskStyleSheetState extends State<DeskStyleSheet>{
           borderRadius:BorderRadius.circular(12)),child:Padding(padding:const EdgeInsets.all(7),child:widget.preview(style))));
     final controls=ListView(padding:const EdgeInsets.symmetric(horizontal:4),children:[
       for(final group in groups.entries)...[const SizedBox(height:12),Text(group.key),
-        Wrap(spacing:8,children:[for(final id in group.value)ChoiceChip(label:Text(options[id] ?? id),
-          selected:style.design==id,onSelected:(_)=>change(design:id))])],
+        Wrap(spacing:8,runSpacing:4,children:[for(final id in group.value)
+          if(widget.kind=='clock')
+            // Star marks a favorite face; two or more favorites make
+            // vertical swipes on the clock cycle only those faces.
+            InputChip(
+              key:ValueKey('face_$id'),
+              label:Text(options[id] ?? id),
+              selected:style.design==id,
+              onSelected:(_)=>change(design:id),
+              avatar:IconButton(
+                key:ValueKey('favorite_$id'),
+                tooltip:style.favorites.contains(id)?'즐겨찾기 해제':'즐겨찾기',
+                visualDensity:VisualDensity.compact,
+                constraints:const BoxConstraints(minWidth:28,minHeight:28),
+                padding:EdgeInsets.zero,
+                icon:Icon(style.favorites.contains(id)?Icons.star:Icons.star_border,
+                  size:16,color:style.favorites.contains(id)?const Color(0xffe8a33d):null),
+                onPressed:()=>setState(()=>style=style.toggleFavorite(id)),
+              ),
+            )
+          else
+            ChoiceChip(label:Text(options[id] ?? id),
+              selected:style.design==id,onSelected:(_)=>change(design:id))])],
+      if(widget.kind=='clock')const Padding(padding:EdgeInsets.only(top:8),
+        child:Text('별표 얼굴이 2개 이상이면 시계를 위아래로 쓸어 즐겨찾기만 바꿀 수 있어요.',
+          style:TextStyle(fontSize:12))),
       const SizedBox(height:12),const Text('배경색'),
       Wrap(spacing:4,children:[for(final (i,color) in deskColors.indexed)
         IconButton(tooltip:const ['배경 없음','흰 카드','짙은 네이비','앰버','민트'][i],onPressed:()=>change(color:color),

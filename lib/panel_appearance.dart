@@ -79,7 +79,7 @@ class PanelAppearance {
     final color = applied?.surface;
     return color == null
         ? base
-        : DeskStyle(base.design, color.toARGB32(), base.opacity);
+        : base.copyWith(rgb: color.toARGB32());
   }
 
 }

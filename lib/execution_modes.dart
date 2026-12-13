@@ -101,11 +101,20 @@ Offset pixelShiftOffset(DateTime now) {
 bool nightDimActive(DateTime now, {required bool enabled}) =>
     enabled && isNight(now.hour, 22, 7);
 
+/// How long a tap lifts night dimming before it settles back.
+const nightBrightenFor = Duration(seconds: 8);
+
 /// Effective app brightness: at night it is capped low regardless of
 /// the user's daytime setting; null means "system brightness".
+/// A recent tap ([brightenedUntil] in the future) lifts the cap to
+/// the daytime level for a few seconds, then dimming resumes.
 double? effectiveBrightness(double? userBrightness,
-    {required bool dimming}) {
+    {required bool dimming, DateTime? brightenedUntil, DateTime? now}) {
   if (!dimming) return userBrightness;
+  if (brightenedUntil != null &&
+      brightenedUntil.isAfter(now ?? DateTime.now())) {
+    return userBrightness ?? 0.5;
+  }
   final base = userBrightness ?? 0.35;
   return base > 0.12 ? 0.12 : base;
 }
