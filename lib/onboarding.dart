@@ -31,11 +31,23 @@ class OnboardingPage extends StatefulWidget {
     this.onAccentChanged,
     this.onModeChanged,
     this.onFinished,
+    this.now,
+    this.initialBatteryLevel,
   });
   final SharedPreferences prefs;
   final AccentTheme initialAccent;
   final SkinMode initialMode;
   final bool initialAwake;
+
+  /// Fixed clock for tests/previews; null uses the real current time.
+  /// Without this the preview text (and its layout) depends on the
+  /// host timezone and the moment the test happens to run.
+  final DateTime? now;
+
+  /// Fixed battery level for tests/previews; null reads the device.
+  /// Without this the preview depends on the host platform plugin
+  /// (e.g. UPower over DBus on Linux CI) answering at all.
+  final int? initialBatteryLevel;
   final ValueChanged<AccentTheme>? onAccentChanged;
   final ValueChanged<SkinMode>? onModeChanged;
   /// When set (first-run home route), called instead of popping a result.
@@ -52,20 +64,22 @@ class _OnboardingPageState extends State<OnboardingPage> {
   late bool awake = widget.initialAwake;
   late AccentTheme accent = widget.initialAccent;
   late SkinMode mode = widget.initialMode;
-  int? batteryLevel;
+  late int? batteryLevel = widget.initialBatteryLevel;
 
   @override
   void initState() {
     super.initState();
-    Battery().batteryLevel.then((level) {
-      if (mounted && level >= 0 && level <= 100) setState(() => batteryLevel = level);
-    }).catchError((Object _) {});
+    if (widget.initialBatteryLevel == null) {
+      Battery().batteryLevel.then((level) {
+        if (mounted && level >= 0 && level <= 100) setState(() => batteryLevel = level);
+      }).catchError((Object _) {});
+    }
   }
 
   bool get calendarConnected =>
       CalendarService.instance.selected(widget.prefs).isNotEmpty;
 
-  DateTime get now => DateTime.now();
+  DateTime get now => widget.now ?? DateTime.now();
   String get timeLabel {
     final n = now;
     return '${n.hour.toString().padLeft(2, '0')}:${n.minute.toString().padLeft(2, '0')}';

@@ -6,7 +6,22 @@ import 'package:teumview/onboarding.dart';
 import 'package:teumview/skin.dart';
 
 void main() {
+  // Fixed clock/battery/view so the preview layout and text never depend
+  // on the host timezone, run time, battery plugin, or default surface.
+  final fixedNow = DateTime(2026, 12, 13, 10, 30); // a Sunday
+
+  void fixView(WidgetTester tester) {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  }
+
   testWidgets('four steps with calendar skip finish with defaults', (tester) async {
+    fixView(tester);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     OnboardingResult? result;
@@ -15,6 +30,8 @@ void main() {
       initialAccent: AccentTheme.amber,
       initialMode: SkinMode.auto,
       initialAwake: false,
+      now: fixedNow,
+      initialBatteryLevel: 82,
       onFinished: (r) => result = r,
     )));
     expect(find.text('어떤 틈으로 시작할까요?'), findsOneWidget);
@@ -58,9 +75,7 @@ void main() {
   });
 
   testWidgets('every choice updates the live preview immediately', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    fixView(tester);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MaterialApp(home: OnboardingPage(
@@ -68,6 +83,8 @@ void main() {
       initialAccent: AccentTheme.amber,
       initialMode: SkinMode.dark,
       initialAwake: false,
+      now: fixedNow,
+      initialBatteryLevel: 82,
     )));
     await tester.pumpAndSettle();
 
