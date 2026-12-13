@@ -25,12 +25,19 @@ class PanelDreamService : DreamService() {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         val prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
-        if (!prefs.getBoolean("flutter.standby_enabled", false)) {
+        // Charge auto-show defaults on; it only matters once the user
+        // has selected TEUMVIEW as the system screensaver.
+        if (!prefs.getBoolean("flutter.standby_enabled", false) ||
+            !prefs.getBoolean("flutter.charge_auto_show", true)) {
             finish()
             return
         }
-        registerReceiver(power, IntentFilter(Intent.ACTION_POWER_DISCONNECTED))
-        watchingPower = true
+        // Charge auto-exit defaults on; when off, the dream stays
+        // until touch / power button (non-interactive dream).
+        if (prefs.getBoolean("flutter.charge_auto_exit", true)) {
+            registerReceiver(power, IntentFilter(Intent.ACTION_POWER_DISCONNECTED))
+            watchingPower = true
+        }
         isFullscreen = true
         isInteractive = false
         isScreenBright = false

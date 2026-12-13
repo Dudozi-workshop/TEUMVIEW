@@ -163,13 +163,14 @@ class PanelStackView extends StatefulWidget {
     required this.cardBuilder,
     this.onIndexChanged,
     this.interactive = true,
-    this.drift = 0,
+    this.shift = Offset.zero,
   });
   final PanelStacks stacks;
   final Widget Function(PanelCard card) cardBuilder;
   final void Function(int panel, int index)? onIndexChanged;
   final bool interactive;
-  final double drift;
+  /// Burn-in pixel shift applied to card padding.
+  final Offset shift;
 
   @override
   State<PanelStackView> createState() => _PanelStackViewState();
@@ -233,8 +234,9 @@ class _PanelStackViewState extends State<PanelStackView> {
             itemCount: cards.length,
             onPageChanged: (page) => widget.onIndexChanged?.call(which, page),
             itemBuilder: (context, i) => Padding(
-              padding: EdgeInsets.fromLTRB(
-                  20 + widget.drift, 16, 20, 16 + widget.drift),
+              padding: EdgeInsets.fromLTRB(20 + widget.shift.dx,
+                  16 + widget.shift.dy, 20 - widget.shift.dx,
+                  16 - widget.shift.dy),
               child: widget.cardBuilder(cards[i]),
             ),
           ),

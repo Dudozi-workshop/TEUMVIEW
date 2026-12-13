@@ -21,6 +21,8 @@ import 'desk_style_sheet.dart';
 import 'tile_frame.dart';
 import 'board_store.dart';
 import 'display_policy.dart';
+import 'execution_modes.dart';
+import 'package:battery_plus/battery_plus.dart';
 import 'dashboard_content.dart';
 import 'calendar_widgets.dart';
 import 'google_calendar_service.dart';
@@ -77,16 +79,27 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
   late bool lowPower=widget.prefs.getBool('low_power')??false;
   Future<void> applyBrightness() async {
     try {
-      if(brightness==null){await ScreenBrightness.instance.resetApplicationScreenBrightness();}
-      else {await ScreenBrightness.instance.setApplicationScreenBrightness(brightness!.clamp(0.05,1.0).toDouble());}
+      final value=effectiveBrightness(brightness,dimming:dimming);
+      if(value==null){await ScreenBrightness.instance.resetApplicationScreenBrightness();}
+      else {await ScreenBrightness.instance.setApplicationScreenBrightness(value.clamp(0.05,1.0).toDouble());}
     } catch(e) {debugPrint('Brightness unavailable: $e');}
   }
 
   late final store=BoardStore(widget.prefs);
   late bool burnin=widget.prefs.getBool('burnin')??false;
   late bool awake = widget.prefs.getBool('awake') ?? false;
+  late ExecutionSettings execution=ExecutionSettings.fromPrefs(widget.prefs);
+  bool get effectiveAwake=>execution.keepAwake(awake);
+  bool get effectiveBurnin=>execution.pixelShift(burnin);
+  bool get effectiveNight=>execution.nightDim(night);
+  bool get dimming=>nightDimActive(DateTime.now(),enabled:effectiveNight);
+  void reloadExecution(){
+    setState(()=>execution=ExecutionSettings.fromPrefs(widget.prefs));
+    WakelockPlus.toggle(enable:effectiveAwake);
+    applyBrightness();
+  }
   @override
-  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); applyBrightness(); WakelockPlus.toggle(enable: awake); nightTimer=Timer.periodic(const Duration(minutes:1),(_){if(mounted&&night)setState((){});}); }
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); applyBrightness(); WakelockPlus.toggle(enable: effectiveAwake); var wasDimming=dimming; nightTimer=Timer.periodic(const Duration(minutes:1),(_){if(!mounted)return; if(dimming!=wasDimming){wasDimming=dimming;applyBrightness();} if(effectiveNight)setState((){});}); }
   @override void dispose(){WidgetsBinding.instance.removeObserver(this);nightTimer?.cancel();super.dispose();}
   @override void didChangePlatformBrightness(){if(mounted&&mode==SkinMode.auto)setState((){});}
   void setMode(SkinMode value){setState(()=>mode=value);widget.prefs.setString('theme_mode',value.name);if(value!=SkinMode.auto)widget.prefs.setString('skin',value==SkinMode.dark&&oled?'oled':value.name);}
@@ -99,23 +112,23 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
     if(!onboardingDone&&result.template=='work'&&store.ids.contains('planner'))await store.select('planner');
     if(!mounted)return;
     setState((){awake=result.awake;onboardingDone=true;revision++;});
-    WakelockPlus.toggle(enable:result.awake);
+    WakelockPlus.toggle(enable:effectiveAwake);
   }
   @override
   Widget build(BuildContext context) {
-    final isNightActive=night&&isNight(DateTime.now().hour,22,7);
+    final isNightActive=effectiveNight&&isNight(DateTime.now().hour,22,7);
     final effective=isNightActive?const CustomSkin():custom;
     final base=isNightActive?SkinStyle.resolve('oled'):SkinStyle.forMode(mode,accentTheme,systemBrightness:WidgetsBinding.instance.platformDispatcher.platformBrightness,oled:oled);
     final style = effective.apply(base);
     final surface = style.surface;
-    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: !onboardingDone ? Builder(builder: (context) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode, onFinished: applyOnboarding)) : Builder(builder: (context) => Dashboard(key:ValueKey(revision), prefs: widget.prefs, surface: surface.withValues(alpha: style.cardOpacity), radius:style.radius, photo:effective.photo, blackout:isNightActive, burnin:burnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
+    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: !onboardingDone ? Builder(builder: (context) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode, onFinished: applyOnboarding)) : Builder(builder: (context) => Dashboard(key:ValueKey(revision), prefs: widget.prefs, surface: surface.withValues(alpha: style.cardOpacity), radius:style.radius, photo:effective.photo, blackout:isNightActive, burnin:effectiveBurnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
 SwitchListTile(title:const Text('저전력 모드'),subtitle:const Text('시계 갱신을 분 단위로 변경'),value:lowPower,onChanged:(v){setState(()=>lowPower=v);update((){});widget.prefs.setBool('low_power',v);}),
-ListTile(title:Text(brightness==null?'시스템 밝기':'화면 밝기 ${(brightness!*100).round()}%'),subtitle:Slider(min:0.05,max:1,value:brightness??0.5,onChanged:(v){setState(()=>brightness=v);update((){});},onChangeEnd:(v)async{await widget.prefs.setDouble('brightness',v);await applyBrightness();}),trailing:IconButton(tooltip:'시스템 밝기 복원',icon:const Icon(Icons.restart_alt),onPressed:()async{setState(()=>brightness=null);update((){});await widget.prefs.remove('brightness');await applyBrightness();})), const SettingsSection('스킨'),ListTile(title:const Text('사용자 스킨'),onTap:()async{final result=await showModalBottomSheet<CustomSkin>(context:context,isScrollControlled:true,builder:(_)=>CustomSkinEditor(initial:custom));if(result!=null&&mounted){await widget.prefs.setString('custom_skin',result.encode());if(mounted)setState(()=>custom=result);}}), const SettingsSection('화면 보호'),ListTile(leading:const Icon(Icons.bedtime_outlined),title:const Text('충전·대기 화면'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>StandbySettings(store:store)))),SwitchListTile(title:const Text('번인 완화 위치 이동'),value:burnin,onChanged:(v){setState(()=>burnin=v);update((){});widget.prefs.setBool('burnin',v);}), const SettingsSection('외부 연동'),ListTile(title:const Text('Google Calendar'),subtitle:const Text('읽기 전용 · 일정 연동'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CalendarSettingsPage(prefs:widget.prefs)))), const SettingsSection('데이터 관리'),ListTile(title:const Text('백업 파일 저장'),onTap:()async{try{final personal=await showDialog<bool>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('백업할 항목'),children:[
+ListTile(title:Text(brightness==null?'시스템 밝기':'화면 밝기 ${(brightness!*100).round()}%'),subtitle:Slider(min:0.05,max:1,value:brightness??0.5,onChanged:(v){setState(()=>brightness=v);update((){});},onChangeEnd:(v)async{await widget.prefs.setDouble('brightness',v);await applyBrightness();}),trailing:IconButton(tooltip:'시스템 밝기 복원',icon:const Icon(Icons.restart_alt),onPressed:()async{setState(()=>brightness=null);update((){});await widget.prefs.remove('brightness');await applyBrightness();})), const SettingsSection('스킨'),ListTile(title:const Text('사용자 스킨'),onTap:()async{final result=await showModalBottomSheet<CustomSkin>(context:context,isScrollControlled:true,builder:(_)=>CustomSkinEditor(initial:custom));if(result!=null&&mounted){await widget.prefs.setString('custom_skin',result.encode());if(mounted)setState(()=>custom=result);}}), const SettingsSection('화면 보호'),ListTile(leading:const Icon(Icons.bedtime_outlined),title:const Text('충전·대기 화면'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>StandbySettings(store:store,onChanged:reloadExecution)))),SwitchListTile(title:const Text('번인 완화 위치 이동'),value:burnin,onChanged:(v){setState(()=>burnin=v);update((){});widget.prefs.setBool('burnin',v);}), const SettingsSection('외부 연동'),ListTile(title:const Text('Google Calendar'),subtitle:const Text('읽기 전용 · 일정 연동'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CalendarSettingsPage(prefs:widget.prefs)))), const SettingsSection('데이터 관리'),ListTile(title:const Text('백업 파일 저장'),onTap:()async{try{final personal=await showDialog<bool>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('백업할 항목'),children:[
  SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,false),child:const Text('구성·디자인만 저장')),
  SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,true),child:const Text('개인 작성 내용과 사진도 포함'))]));
  if(personal==null)return;
- final raw=await FileBackup(store).export(includePersonal:personal);await FilePicker.platform.saveFile(fileName:'teumview_backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:Uint8List.fromList(utf8.encode(raw)));}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('백업 실패')));}}), ListTile(title:const Text('백업 파일 복원'),onTap:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('현재 설정을 덮어쓸까요?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('복원'))]));if(confirmed!=true||!context.mounted)return;try{final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json']);if(result==null)return;final path=result.files.single.path;if(path==null)throw const FormatException();final file=File(path);if(await file.length()>FileBackup.maxBytes*2)throw const FormatException();await FileBackup(store).restore(await file.readAsString());if(!mounted)return;setState((){revision++;brightness=widget.prefs.getDouble('brightness');lowPower=widget.prefs.getBool('low_power')??false;custom=CustomSkin.decode(widget.prefs.getString('custom_skin'));mode=SkinMode.fromStored(widget.prefs.getString('theme_mode'),legacySkin:widget.prefs.getString('skin'));accentTheme=AccentTheme.fromStored(widget.prefs.getString('accent_theme'),legacySkin:widget.prefs.getString('skin'));oled=widget.prefs.getString('skin')=='oled';night=widget.prefs.getBool('night')??false;awake=widget.prefs.getBool('awake')??false;burnin=widget.prefs.getBool('burnin')??false;});await applyBrightness();WakelockPlus.toggle(enable:awake);if(context.mounted)Navigator.pop(context);}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('복원 실패')));}}), const SettingsSection('화면 모드'),RadioGroup<SkinMode>(groupValue: mode, onChanged: (value) { if (value == null) return; setMode(value); update(() {}); }, child: Column(mainAxisSize: MainAxisSize.min, children: [for (final option in SkinMode.values) RadioListTile<SkinMode>(title: Text(option.label), secondary: SkinPreview(style: SkinStyle.forMode(option, accentTheme, systemBrightness: WidgetsBinding.instance.platformDispatcher.platformBrightness, oled: oled)), value: option)])), SwitchListTile(title: const Text('OLED 블랙'), subtitle: const Text('다크 모드에서 배경을 완전한 검정으로'), value: oled, onChanged: (value) { setState(() => oled = value); update(() {}); widget.prefs.setString('skin', value ? 'oled' : (mode == SkinMode.light ? 'light' : 'dark')); }), const SettingsSection('포인트 색상'),RadioGroup<AccentTheme>(groupValue: accentTheme, onChanged: (value) { if (value == null) return; setAccent(value); update(() {}); }, child: Column(mainAxisSize: MainAxisSize.min, children: [for (final option in AccentTheme.values) RadioListTile<AccentTheme>(title: Text(option.label), secondary: CircleAvatar(radius: 10, backgroundColor: option.color), value: option)])), ListTile(leading: const Icon(Icons.restart_alt), title: const Text('온보딩 다시 보기'), onTap: () async { final result = await Navigator.push<OnboardingResult>(context, MaterialPageRoute(builder: (_) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode))); if (result != null && mounted) { await applyOnboarding(result); update(() {}); } }),
-const SettingsSection('화면 유지'),SwitchListTile(title: const Text('야간 OLED 모드 (22:00–07:00)'),value:night,onChanged:(value){setState(()=>night=value);update((){});widget.prefs.setBool('night',value);}), SwitchListTile(title: const Text('화면 항상 켜기'), value: awake, onChanged: (value) { setState(() => awake = value); update(() {}); widget.prefs.setBool('awake', value); WakelockPlus.toggle(enable: value); })]))))))));
+ final raw=await FileBackup(store).export(includePersonal:personal);await FilePicker.platform.saveFile(fileName:'teumview_backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:Uint8List.fromList(utf8.encode(raw)));}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('백업 실패')));}}), ListTile(title:const Text('백업 파일 복원'),onTap:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('현재 설정을 덮어쓸까요?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('복원'))]));if(confirmed!=true||!context.mounted)return;try{final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json']);if(result==null)return;final path=result.files.single.path;if(path==null)throw const FormatException();final file=File(path);if(await file.length()>FileBackup.maxBytes*2)throw const FormatException();await FileBackup(store).restore(await file.readAsString());if(!mounted)return;setState((){revision++;brightness=widget.prefs.getDouble('brightness');lowPower=widget.prefs.getBool('low_power')??false;custom=CustomSkin.decode(widget.prefs.getString('custom_skin'));mode=SkinMode.fromStored(widget.prefs.getString('theme_mode'),legacySkin:widget.prefs.getString('skin'));accentTheme=AccentTheme.fromStored(widget.prefs.getString('accent_theme'),legacySkin:widget.prefs.getString('skin'));oled=widget.prefs.getString('skin')=='oled';night=widget.prefs.getBool('night')??false;awake=widget.prefs.getBool('awake')??false;burnin=widget.prefs.getBool('burnin')??false;execution=ExecutionSettings.fromPrefs(widget.prefs);});await applyBrightness();WakelockPlus.toggle(enable:effectiveAwake);if(context.mounted)Navigator.pop(context);}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('복원 실패')));}}), const SettingsSection('화면 모드'),RadioGroup<SkinMode>(groupValue: mode, onChanged: (value) { if (value == null) return; setMode(value); update(() {}); }, child: Column(mainAxisSize: MainAxisSize.min, children: [for (final option in SkinMode.values) RadioListTile<SkinMode>(title: Text(option.label), secondary: SkinPreview(style: SkinStyle.forMode(option, accentTheme, systemBrightness: WidgetsBinding.instance.platformDispatcher.platformBrightness, oled: oled)), value: option)])), SwitchListTile(title: const Text('OLED 블랙'), subtitle: const Text('다크 모드에서 배경을 완전한 검정으로'), value: oled, onChanged: (value) { setState(() => oled = value); update(() {}); widget.prefs.setString('skin', value ? 'oled' : (mode == SkinMode.light ? 'light' : 'dark')); }), const SettingsSection('포인트 색상'),RadioGroup<AccentTheme>(groupValue: accentTheme, onChanged: (value) { if (value == null) return; setAccent(value); update(() {}); }, child: Column(mainAxisSize: MainAxisSize.min, children: [for (final option in AccentTheme.values) RadioListTile<AccentTheme>(title: Text(option.label), secondary: CircleAvatar(radius: 10, backgroundColor: option.color), value: option)])), ListTile(leading: const Icon(Icons.restart_alt), title: const Text('온보딩 다시 보기'), onTap: () async { final result = await Navigator.push<OnboardingResult>(context, MaterialPageRoute(builder: (_) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode))); if (result != null && mounted) { await applyOnboarding(result); update(() {}); } }),
+const SettingsSection('화면 유지'),SwitchListTile(title: const Text('야간 OLED 모드 (22:00–07:00)'),value:night,onChanged:(value){setState(()=>night=value);update((){});widget.prefs.setBool('night',value);}), SwitchListTile(title: const Text('화면 항상 켜기'), value: awake, onChanged: (value) { setState(() => awake = value); update(() {}); widget.prefs.setBool('awake', value); WakelockPlus.toggle(enable: effectiveAwake); })]))))))));
   }
 }
 
@@ -132,6 +145,8 @@ class Dashboard extends StatefulWidget {
 }
 class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   Timer? dotsTimer;
+  StreamSubscription<BatteryState>? batterySub;
+  bool? charging;
   double travel=0;
   bool dots=false,standby=false,foreground=true;
   DateTime touched=DateTime.now();
@@ -238,6 +253,38 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     if(widget.prefs.getBool('intro_seen')!=true){
       store.initialize().then((_){if(mounted)switchBoard(store.active);});
     }
+    // In-app charge handling: the screensaver covers the locked/idle
+    // case; while the app is open, charge start enters the standby
+    // panel and unplugging leaves it, per the execution settings.
+    try {
+      batterySub = Battery().onBatteryStateChanged.listen((state) {
+        final nowCharging = state == BatteryState.charging ||
+            state == BatteryState.connectedNotCharging;
+        final wasCharging = charging;
+        charging = nowCharging;
+        if (!mounted || wasCharging == null || wasCharging == nowCharging) {
+          return;
+        }
+        final settings = ExecutionSettings.fromPrefs(widget.prefs);
+        if (shouldShowOnCharge(
+                standbyEnabled:
+                    widget.prefs.getBool('standby_enabled') == true,
+                settings: settings,
+                charging: nowCharging) &&
+            foreground &&
+            !editing &&
+            standbyTarget(store, DateTime.now().hour) != null) {
+          setState(() => standby = true);
+        } else if (shouldExitOnDisconnect(
+                settings: settings,
+                wasCharging: wasCharging,
+                charging: nowCharging) &&
+            standby) {
+          resetIdle();
+          setState(() => standby = false);
+        }
+      }, onError: (_) {});
+    } catch (_) {}
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
       final next = DateTime.now();
       final minutes=int.tryParse(widget.prefs.getString('standby_idle')??'5')??5;
@@ -318,7 +365,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
 
   @override
-  void dispose(){WidgetsBinding.instance.removeObserver(this);dotsTimer?.cancel();timer?.cancel();super.dispose();}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);dotsTimer?.cancel();timer?.cancel();batterySub?.cancel();super.dispose();}
   void save(bool wide,Board b){setState(()=>boards[wide]=b);widget.prefs.setString(store.key(active,wide),b.encode());}
   void commit(bool wide,Board? b){if(b!=null&&b.encode()==boards[wide]!.encode())return;if(b==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('배치 공간이 부족하거나 다른 위젯과 겹칩니다.'),duration:Duration(seconds:1)));return;}undo[wide]!.add(boards[wide]!);redo[wide]!.clear();save(wide,b);}
   void history(bool wide,bool back){final from=(back?undo:redo)[wide]!;final to=(back?redo:undo)[wide]!;if(from.isEmpty)return;to.add(boards[wide]!);save(wide,from.removeLast());}
@@ -492,7 +539,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         onHorizontalDragEnd:(d){final v=d.primaryVelocity??0;if(travel.abs()>44 || v.abs()>320)swipe((travel.abs()>44?travel:v)<0?1:-1);},
         onLongPress:()=>beginEdit(),
         child:Padding(padding:const EdgeInsets.only(bottom:52),child:PanelStackView(stacks:stacks,cardBuilder:stackCard,
-          drift:widget.burnin?now.minute%3*2.0:0,
+          shift:widget.burnin?pixelShiftOffset(now):Offset.zero,
           onIndexChanged:(panel,index)=>saveStacks(stacks.withIndex(panel,index)))))
       :Padding(padding:gridInsets,child:LayoutBuilder(builder:(context,c){
       final cw=c.maxWidth/b.cols,ch=c.maxHeight/b.rows;

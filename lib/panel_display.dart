@@ -10,6 +10,7 @@ import 'panel_appearance.dart';
 import 'dashboard_content.dart';
 import 'desk_cards.dart';
 import 'layout.dart';
+import 'execution_modes.dart';
 import 'panel_stack.dart';
 
 const standbyChannel = MethodChannel('com.dudozi.teumview/standby');
@@ -95,9 +96,10 @@ class _PanelDisplayState extends State<PanelDisplay> {
     final store = widget.store;
     final id = widget.id ?? standbyTarget(store, now.hour);
     if (id == null) return const ColoredBox(color: Colors.black);
-    final redact = widget.standby &&
-        locked &&
-        store.prefs.getBool('standby_private') != true;
+    final redact = shouldRedact(
+        standby: widget.standby,
+        locked: locked,
+        showPrivate: store.prefs.getBool('standby_private') == true);
     return IgnorePointer(
       child: LayoutBuilder(
         builder: (context, c) {
@@ -129,6 +131,11 @@ class _PanelDisplayState extends State<PanelDisplay> {
                 PanelStackView(
                   stacks: store.loadStacks(id),
                   interactive: false,
+                  shift: ExecutionSettings.fromPrefs(store.prefs)
+                          .pixelShift(
+                              store.prefs.getBool('burnin') ?? false)
+                      ? pixelShiftOffset(now)
+                      : Offset.zero,
                   cardBuilder: (card) {
                     final supported = deskDesigns.containsKey(card.kind);
                     final raw = store.prefs.getString('content_style_${card.id}');
@@ -147,10 +154,9 @@ class _PanelDisplayState extends State<PanelDisplay> {
                             brightness: ink.computeLuminance() > .5
                                 ? Brightness.dark
                                 : Brightness.light);
-                    const privateKinds = ['agenda','tasks','memo','photo','music','contact','favorite','notifications','dday'];
                     return Theme(
                       data: theme,
-                      child: redact && privateKinds.contains(card.kind)
+                      child: redact && privateCardKinds.contains(card.kind)
                           ? const Center(child: Icon(Icons.lock_outline, semanticLabel: '잠금 중 숨김'))
                           : DashboardContent(
                               key: ValueKey(card.id),
@@ -174,8 +180,12 @@ class _PanelDisplayState extends State<PanelDisplay> {
 }
 
 class StandbySettings extends StatefulWidget {
-  const StandbySettings({super.key, required this.store});
+  const StandbySettings({super.key, required this.store, this.onChanged});
   final BoardStore store;
+
+  /// Called after an execution-mode toggle so the app can re-apply
+  /// wakelock / brightness / pixel shift immediately.
+  final VoidCallback? onChanged;
   @override
   State<StandbySettings> createState() => _StandbySettingsState();
 }
@@ -208,10 +218,51 @@ class _StandbySettingsState extends State<StandbySettings> {
       );
     }
 
+    final execution = ExecutionSettings.fromPrefs(p);
+    Future<void> saveExecution(String key, bool value) async {
+      await p.setBool(key, value);
+      widget.onChanged?.call();
+      if (mounted) setState(() {});
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('충전·대기 화면')),
       body: ListView(
         children: [
+          const ListTile(
+            title: Text('충전 자동 표시',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(
+                'Android 화면 보호기로 설정하면 충전 중 유휴 상태일 때 자동으로 떠요. 앱이 강제로 실행되지는 않아요.'),
+          ),
+          SwitchListTile(
+            title: const Text('충전 시작 시 자동 표시'),
+            subtitle: const Text('기본 켜짐 · 대기 패널과 화면 보호기 설정이 필요해요'),
+            value: execution.chargeAutoShow,
+            onChanged: (v) =>
+                saveExecution(ExecutionSettings.chargeAutoShowKey, v),
+          ),
+          SwitchListTile(
+            title: const Text('충전 해제 시 자동 종료'),
+            subtitle: const Text('기본 켜짐 · 충전기를 뽑으면 대기 화면이 닫혀요'),
+            value: execution.chargeAutoExit,
+            onChanged: (v) =>
+                saveExecution(ExecutionSettings.chargeAutoExitKey, v),
+          ),
+          const ListTile(
+            title: Text('안 쓰는 폰 상시 모드',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(
+                '화면 켜두기, 번인 방지 픽셀 이동, 야간(22시–07시) 자동 어둡게를 한 번에 켜요.'),
+          ),
+          SwitchListTile(
+            title: const Text('상시 모드'),
+            subtitle: const Text('기본 꺼짐 · 거치해둔 폰을 대시보드로 쓸 때'),
+            value: execution.alwaysOn,
+            onChanged: (v) =>
+                saveExecution(ExecutionSettings.alwaysOnKey, v),
+          ),
+          const Divider(height: 1),
           SwitchListTile(
             title: const Text('대기 패널 사용'),
             value: p.getBool('standby_enabled') ?? false,

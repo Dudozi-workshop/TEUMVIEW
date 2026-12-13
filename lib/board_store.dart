@@ -162,7 +162,7 @@ class BoardStore {
       if(prefs.getString(key)==id || (id=='default' && key=='standby_day' && !prefs.containsKey(key))) await prefs.setString(key,'');
     }
   }
-  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private'].contains(k)||k.startsWith('board_')||k.startsWith('panel_stacks_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','theme_mode','accent_theme','dock_orientation','onboarding_template','night','awake','brightness','low_power','burnin','custom_skin'].contains(k);
+  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private','charge_auto_show','charge_auto_exit','always_on_mode'].contains(k)||k.startsWith('board_')||k.startsWith('panel_stacks_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','theme_mode','accent_theme','dock_orientation','onboarding_template','night','awake','brightness','low_power','burnin','custom_skin'].contains(k);
   String export({bool includePersonal=false}) {
     final settings=<String,dynamic>{};
     final visibleTiles={for(final id in ids) ...{for(final wide in [false,true]) for(final t in load(id,wide).tiles) t.id, for(final c in [...loadStacks(id).first,...loadStacks(id).second]) c.id}};
@@ -188,7 +188,7 @@ class BoardStore {
       if(e.key=='dashboard_ids'){if(v is! List || v.isEmpty || v.any((x)=>x is! String || x.isEmpty) || v.toSet().length!=v.length) throw const FormatException('Invalid dashboards');}
       else if(e.key=='standby_idle' && !['0','1','5','15'].contains(v)){throw const FormatException('Invalid standby delay');}
       else if(e.key=='brightness'){if(v is! num || v<0.05 || v>1) throw const FormatException('Invalid brightness');}
-      else if(['night','awake','burnin','low_power','standby_enabled','standby_private'].contains(e.key)){if(v is! bool) throw const FormatException('Invalid flag');}
+      else if(['night','awake','burnin','low_power','standby_enabled','standby_private','charge_auto_show','charge_auto_exit','always_on_mode'].contains(e.key)){if(v is! bool) throw const FormatException('Invalid flag');}
       else if(v is! String) {throw const FormatException('Invalid value');}
     }
     final previous={for(final k in prefs.getKeys().where(allowed)) k:prefs.get(k)};
