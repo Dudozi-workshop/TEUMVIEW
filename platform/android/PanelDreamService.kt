@@ -13,6 +13,7 @@ import io.flutter.embedding.engine.dart.DartExecutor
 class PanelDreamService : DreamService() {
     private var calendars: DeviceCalendars? = null
     private var steps: StepCounter? = null
+    private var ambient: AmbientSound? = null
     private var engine: FlutterEngine? = null
     private var view: FlutterView? = null
 
@@ -48,6 +49,7 @@ class PanelDreamService : DreamService() {
         calendars = DeviceCalendars(this, renderer)
         steps = StepCounter(this, renderer)
         bindAlarmChannel(renderer, this)
+        ambient = AmbientSound(renderer)
         bindStandbyChannel(renderer, this)
         renderer.navigationChannel.setInitialRoute("/standby")
         val surface = FlutterView(this)
@@ -78,6 +80,8 @@ class PanelDreamService : DreamService() {
         calendars = null
         steps?.close()
         steps = null
+        ambient?.close()
+        ambient = null
         engine?.destroy()
         engine = null
         super.onDetachedFromWindow()

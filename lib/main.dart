@@ -631,12 +631,12 @@ class WidgetPicker extends StatelessWidget {
     'timer': Icons.timer_outlined, 'quickTimer': Icons.hourglass_bottom, 'stopwatch': Icons.timer_outlined, 'clock': Icons.schedule, 'date': Icons.today, 'weather': Icons.wb_sunny_outlined,
     'calendar': Icons.calendar_month, 'agenda': Icons.event_note, 'tasks': Icons.checklist,
     'memo': Icons.notes, 'battery': Icons.battery_full, 'dday': Icons.flag_outlined,
-    'photo': Icons.image_outlined, 'music':Icons.music_note_outlined, 'favorite':Icons.apps,'contact':Icons.contact_phone_outlined,'notifications':Icons.notifications_outlined,'worldClock':Icons.public,'alarm':Icons.alarm,'sun':Icons.wb_twilight,'steps':Icons.directions_walk,'focusStats':Icons.insights_outlined,'quote':Icons.format_quote,
+    'photo': Icons.image_outlined, 'music':Icons.music_note_outlined, 'favorite':Icons.apps,'contact':Icons.contact_phone_outlined,'notifications':Icons.notifications_outlined,'worldClock':Icons.public,'alarm':Icons.alarm,'sun':Icons.wb_twilight,'steps':Icons.directions_walk,'focusStats':Icons.insights_outlined,'quote':Icons.format_quote,'moon':Icons.nightlight_outlined,'air':Icons.air,'countdown':Icons.celebration_outlined,'breathing':Icons.self_improvement,'ambientSound':Icons.graphic_eq,
   };
   static const samples = <String, String>{
     'timer':'25:00','quickTimer':'3분 · 5분 · 10분','stopwatch':'00:00.00','clock':'09:41', 'date':'11월 26일', 'weather':'18° · 맑음',
     'calendar':'월 화 수 목 금', 'agenda':'09:00 일정', 'tasks':'할 일 2/4',
-    'memo':'오늘의 메모', 'battery':'85%', 'dday':'D-7', 'photo':'갤러리 사진', 'music':'현재 재생 중','favorite':'앱 바로가기','contact':'연락처','notifications':'최근 알림','worldClock':'London','alarm':'07:00','sun':'일출 07:38','steps':'8,240걸음','focusStats':'오늘 1시간 40분','quote':'천천히, 그러나 멈추지 않고.',
+    'memo':'오늘의 메모', 'battery':'85%', 'dday':'D-7', 'photo':'갤러리 사진', 'music':'현재 재생 중','favorite':'앱 바로가기','contact':'연락처','notifications':'최근 알림','worldClock':'London','alarm':'07:00','sun':'일출 07:38','steps':'8,240걸음','focusStats':'오늘 1시간 40분','quote':'천천히, 그러나 멈추지 않고.','moon':'보름달','air':'좋음','countdown':'D-30','breathing':'4·4·4','ambientSound':'빗소리',
   };
   @override
   Widget build(BuildContext context) {

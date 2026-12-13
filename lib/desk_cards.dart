@@ -20,6 +20,11 @@ const deskDesigns = {
   'steps': {'count':'걸음수','ring':'원형 게이지'},
   'focusStats': {'today':'오늘 집중','week':'이번 주 집중'},
   'quote': {'line':'왼쪽 정렬','center':'가운데 정렬'},
+  'moon': {'phase':'달 모양','age':'월령'},
+  'air': {'grade':'등급','values':'수치'},
+  'countdown': {'dday':'디데이','date':'날짜'},
+  'breathing': {'circle':'원','count':'숫자'},
+  'ambientSound': {'rain':'빗소리','ocean':'파도','wind':'바람'},
 };
 /// Card surfaces offered in the style sheet. First entry is the confirmed
 /// navy card; it adapts to white in light mode (see [DeskStyle.surfaceOn]).
@@ -98,6 +103,59 @@ class DeskStyle {
 
 const _days=['일','월','화','수','목','금','토'];
 String _two(int n)=>n.toString().padLeft(2,'0');
+
+/// Clock digits that roll upward when they change (minute ticks),
+/// one character at a time. Static when the system asks for reduced
+/// motion. The colon keeps the accent color.
+class RollingTime extends StatelessWidget {
+  const RollingTime({
+    super.key,
+    required this.time,
+    required this.style,
+    required this.accent,
+  });
+  final String time;
+  final TextStyle style;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      label: time,
+      excludeSemantics: true,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < time.length; i++)
+          ClipRect(
+            child: AnimatedSwitcher(
+              duration: reduce
+                  ? Duration.zero
+                  : const Duration(milliseconds: 420),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.55),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+              child: Text(
+                time[i],
+                key: ValueKey('rolling_${i}_${time[i]}'),
+                maxLines: 1,
+                softWrap: false,
+                style: time[i] == ':'
+                    ? style.copyWith(color: accent)
+                    : style,
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
 class DeskFace extends StatelessWidget {
   const DeskFace({super.key,required this.kind,required this.style,required this.now,
     required this.ink,this.accent=const Color(0xffe8a33d),this.weather,this.weatherStatus='위치 설정',this.weatherDetail,
@@ -122,7 +180,7 @@ class DeskFace extends StatelessWidget {
   Widget get clock {
     final hh=_two(now.hour),mm=_two(now.minute),time='$hh:$mm';
     switch(style.design){
-      case 'segment':return column([label(time,68,font:'DeskSegment'),const SizedBox(height:12),
+      case 'segment':return column([Builder(builder:(context)=>RollingTime(time:time,accent:accent,style:TextStyle(fontSize:68,height:1.1,color:ink,fontFamily:'DeskSegment'))),const SizedBox(height:12),
         mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일',16)]);
       case 'four': case 'twelve': case 'orbit':
         return Semantics(label:time,child:CustomPaint(size:const Size.square(172),painter:_Dial(now,style.design,ink)));
@@ -197,11 +255,7 @@ class DeskFace extends StatelessWidget {
         ]);
       case 'bold':
         return column([
-          Semantics(label: time, excludeSemantics: true, child: RichText(text: TextSpan(children: [
-            TextSpan(text: hh, style: TextStyle(fontSize: 104, height: 1.05, fontWeight: FontWeight.w700, color: ink, fontFeatures: const [FontFeature.tabularFigures()])),
-            TextSpan(text: ':', style: TextStyle(fontSize: 104, height: 1.05, fontWeight: FontWeight.w700, color: accent)),
-            TextSpan(text: mm, style: TextStyle(fontSize: 104, height: 1.05, fontWeight: FontWeight.w700, color: ink, fontFeatures: const [FontFeature.tabularFigures()])),
-          ]))),
+          Builder(builder:(context)=>RollingTime(time:time,accent:accent,style:TextStyle(fontSize:104,height:1.05,fontWeight:FontWeight.w700,color:ink,fontFeatures:const [FontFeature.tabularFigures()]))),
           const SizedBox(height: 6),
           mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 15),
         ]);
@@ -215,11 +269,7 @@ class DeskFace extends StatelessWidget {
       default:
         // Confirmed base face: thin white digits, accent colon, date below.
         return column([
-          Semantics(label: time, excludeSemantics: true, child: RichText(text: TextSpan(children: [
-            TextSpan(text: hh, style: TextStyle(fontSize: 104, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: ink)),
-            TextSpan(text: ':', style: TextStyle(fontSize: 104, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: accent)),
-            TextSpan(text: mm, style: TextStyle(fontSize: 104, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: ink)),
-          ]))),
+          Builder(builder:(context)=>RollingTime(time:time,accent:accent,style:TextStyle(fontSize:104,height:1.05,fontFamily:'DeskLight',fontWeight:FontWeight.w300,color:ink))),
           const SizedBox(height: 6),
           mutedLabel('${now.month}월 ${now.day}일 ${_days[now.weekday%7]}요일', 15),
         ]);

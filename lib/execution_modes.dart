@@ -135,6 +135,7 @@ const privateCardKinds = [
   'steps',
   'focusStats',
   'quote',
+  'countdown',
 ];
 
 /// Unknown lock state counts as locked: masking fails closed.

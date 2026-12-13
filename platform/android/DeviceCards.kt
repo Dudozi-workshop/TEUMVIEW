@@ -142,3 +142,140 @@ class StepCounter(private val context: Context, engine: FlutterEngine) {
         permission = null
     }
 }
+
+/// Ambient sound generated on-device: filtered noise shaped as rain,
+/// ocean, or wind. No audio files, no network, low volume. Playback
+/// runs on its own thread and stops when the card asks or the engine
+/// goes away.
+class AmbientSound(engine: FlutterEngine) {
+    private val channel =
+        MethodChannel(engine.dartExecutor.binaryMessenger, "com.dudozi.teumview/ambient")
+
+    @Volatile private var playing = false
+    private var track: android.media.AudioTrack? = null
+    private var worker: Thread? = null
+
+    init {
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> result.success(start(call.argument<String>("mode") ?: "rain"))
+                "stop" -> {
+                    stop()
+                    result.success(false)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    fun close() {
+        stop()
+        channel.setMethodCallHandler(null)
+    }
+
+    private fun start(mode: String): Boolean {
+        stop()
+        val sampleRate = 44100
+        val minBuffer = android.media.AudioTrack.getMinBufferSize(
+            sampleRate,
+            android.media.AudioFormat.CHANNEL_OUT_MONO,
+            android.media.AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuffer <= 0) return false
+        val audio = try {
+            android.media.AudioTrack.Builder()
+                .setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    android.media.AudioFormat.Builder()
+                        .setSampleRate(sampleRate)
+                        .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(maxOf(minBuffer, sampleRate))
+                .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+                .build()
+        } catch (_: Exception) {
+            return false
+        }
+        if (audio.state != android.media.AudioTrack.STATE_INITIALIZED) {
+            audio.release()
+            return false
+        }
+        track = audio
+        playing = true
+        worker = Thread {
+            val random = java.util.Random()
+            val buffer = ShortArray(2048)
+            var low = 0.0
+            var lower = 0.0
+            var sample = 0L
+            // One-pole low-pass coefficient per mode: rain keeps more
+            // hiss, ocean/wind sit deeper. Ocean and wind also swell
+            // slowly (LFO) so they breathe instead of droning.
+            val alpha = when (mode) {
+                "ocean" -> 0.02
+                "wind" -> 0.05
+                else -> 0.18
+            }
+            val gain = when (mode) {
+                "ocean" -> 0.55
+                "wind" -> 0.4
+                else -> 0.28
+            }
+            try {
+                audio.play()
+                while (playing) {
+                    for (i in buffer.indices) {
+                        val white = random.nextDouble() * 2 - 1
+                        low += alpha * (white - low)
+                        lower += 0.3 * (low - lower)
+                        val seconds = sample.toDouble() / sampleRate
+                        val swell = when (mode) {
+                            "ocean" -> 0.55 + 0.45 * kotlin.math.sin(2 * Math.PI * seconds / 9.0)
+                            "wind" -> 0.6 + 0.4 * kotlin.math.sin(2 * Math.PI * seconds / 13.0 + 1.7)
+                            else -> 1.0
+                        }
+                        val value = (lower * gain * swell * Short.MAX_VALUE)
+                            .toInt().coerceIn(-32768, 32767)
+                        buffer[i] = value.toShort()
+                        sample++
+                    }
+                    if (audio.write(buffer, 0, buffer.size) < 0) break
+                }
+            } catch (_: Exception) {
+                // Device refused playback; the Dart side shows the
+                // honest unavailable state on the next tap.
+            } finally {
+                try {
+                    audio.stop()
+                } catch (_: Exception) {
+                }
+                audio.release()
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+        return true
+    }
+
+    private fun stop() {
+        playing = false
+        val audio = track
+        track = null
+        if (audio != null) {
+            try {
+                audio.pause()
+                audio.flush()
+            } catch (_: Exception) {
+            }
+        }
+        worker = null
+    }
+}

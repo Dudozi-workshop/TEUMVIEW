@@ -320,13 +320,13 @@ class _PanelStackViewState extends State<PanelStackView> {
     final cards = widget.stacks.stack(panel);
     if (cards.length < 2) return;
     final controller = controllers[panel];
-    final current = controller?.hasClients == true
+    final current = controller?.positions.length == 1
         ? (controller!.page?.round() ?? widget.stacks.indexOf(panel))
         : widget.stacks.indexOf(panel);
     final next = (current + 1) % cards.length;
     if (controller?.hasClients == true) {
       controller!.animateToPage(next,
-          duration: const Duration(milliseconds: 450), curve: Curves.easeInOut);
+          duration: const Duration(milliseconds: 560), curve: Curves.easeInOutCubic);
     } else {
       widget.onIndexChanged?.call(panel, next);
     }
@@ -344,6 +344,7 @@ class _PanelStackViewState extends State<PanelStackView> {
       // index (1s clock tick, standby) must not undo a rotation or a
       // swipe the parent has not stored yet.
       if (target != old.stacks.indexOf(panel) &&
+          controller.positions.length == 1 &&
           controller.page?.round() != target) {
         controller.jumpToPage(target);
       }
@@ -420,13 +421,39 @@ class _PanelStackViewState extends State<PanelStackView> {
                   _ => 20.0,
                 };
                 final vertical = inset * .8;
-                return Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      inset + widget.shift.dx,
-                      vertical + widget.shift.dy,
-                      inset - widget.shift.dx,
-                      vertical - widget.shift.dy),
-                  child: widget.cardBuilder(cards[i]),
+                final controller = controllerFor(which);
+                // Card fade while sliding: the incoming card settles
+                // from faint and slightly low, the outgoing one dims.
+                // Reduced-motion systems keep the plain slide.
+                return AnimatedBuilder(
+                  animation: controller,
+                  builder: (context, child) {
+                    final reduce =
+                        MediaQuery.disableAnimationsOf(context);
+                    // During a layout flip two PageViews can briefly
+                    // share the controller; page is unreadable then.
+                    final page = controller.positions.length == 1
+                        ? (controller.page ?? index.toDouble())
+                        : index.toDouble();
+                    final distance = reduce
+                        ? 0.0
+                        : (page - i).abs().clamp(0.0, 1.0).toDouble();
+                    return Opacity(
+                      opacity: 1 - 0.55 * distance,
+                      child: Transform.translate(
+                        offset: Offset(0, 14 * distance),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        inset + widget.shift.dx,
+                        vertical + widget.shift.dy,
+                        inset - widget.shift.dx,
+                        vertical - widget.shift.dy),
+                    child: widget.cardBuilder(cards[i]),
+                  ),
                 );
               },
             ),

@@ -42,6 +42,7 @@ class MainActivity : FlutterActivity() {
     private var accessories: AccessoryBattery? = null
     private var calendars: DeviceCalendars? = null
     private var steps: StepCounter? = null
+    private var ambient: AmbientSound? = null
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == PhoneCards.CALL_PERMISSION) phoneCards?.callPermissionResult()
@@ -60,6 +61,8 @@ class MainActivity : FlutterActivity() {
         accessories = null
         steps?.close()
         steps = null
+        ambient?.close()
+        ambient = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -70,6 +73,7 @@ class MainActivity : FlutterActivity() {
         calendars = DeviceCalendars(this, flutterEngine)
         steps = StepCounter(this, flutterEngine)
         bindAlarmChannel(flutterEngine, this)
+        ambient = AmbientSound(flutterEngine)
         bindStandbyChannel(flutterEngine, this)
     }
 }

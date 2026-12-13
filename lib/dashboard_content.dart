@@ -16,8 +16,9 @@ import 'weather.dart';
 import 'desk_cards.dart';
 import 'calendar_widgets.dart';
 import 'new_cards.dart';
+import 'ambient_cards.dart';
 
-const widgetLabels = {'timer':'집중 타이머','quickTimer':'빠른 타이머','stopwatch':'스톱워치','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진 액자','music':'음악','favorite':'즐겨찾기 앱','contact':'연락처','notifications':'알림 모음','worldClock':'세계시계','alarm':'다음 알람','sun':'일출·일몰','steps':'걸음수','focusStats':'집중 통계','quote':'한 줄 문장'};
+const widgetLabels = {'timer':'집중 타이머','quickTimer':'빠른 타이머','stopwatch':'스톱워치','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진 액자','music':'음악','favorite':'즐겨찾기 앱','contact':'연락처','notifications':'알림 모음','worldClock':'세계시계','alarm':'다음 알람','sun':'일출·일몰','steps':'걸음수','focusStats':'집중 통계','quote':'한 줄 문장','moon':'달 위상','air':'미세먼지','countdown':'행사 카운트다운','breathing':'호흡','ambientSound':'잔잔한 소리'};
 class DashboardContent extends StatefulWidget {
   const DashboardContent({super.key,required this.tile,required this.prefs,required this.now,required this.editing,this.deskStyle,this.deskInk});
   final DeskStyle? deskStyle; final Color? deskInk;
@@ -86,7 +87,7 @@ class _ContentState extends State<DashboardContent> {
     await save('$lat,$lon');
     if (!mounted) return;
     setState(() { weather = null; weatherError = false; });
-    await refreshWeather();
+    if (widget.tile.kind == 'weather') await refreshWeather();
   }
 
   Future<void> weatherOptions() async {
@@ -400,6 +401,11 @@ class _ContentState extends State<DashboardContent> {
     case 'steps':return StepsCard(raw:saved,design:style?.design??'count',save:widget.editing?null:save,baseline:stepsBaseline,saveBaseline:(value)=>widget.prefs.setString('steps_baseline',jsonEncode(value)));
     case 'focusStats':return FocusStatsCard(stats:FocusStats.parse(widget.prefs.getString('focus_stats')),now:now,design:style?.design??'today');
     case 'quote':return QuoteCard(raw:saved,now:now,design:style?.design??'line',save:widget.editing?null:save);
+    case 'moon':return MoonCard(now:now,design:style?.design??'phase');
+    case 'air':return AirCard(coordinates:sunCoordinates,design:style?.design??'grade',onSetLocation:widget.editing?null:()=>setWeatherLocation(title:'미세먼지 위치'));
+    case 'countdown':return CountdownCard(raw:saved,now:now,design:style?.design??'dday',save:widget.editing?null:save);
+    case 'breathing':return BreathingCard(design:style?.design??'circle',active:!widget.editing);
+    case 'ambientSound':return AmbientSoundCard(design:style?.design??'rain',active:!widget.editing);
     default:return const SizedBox.shrink();
   }}
 }
