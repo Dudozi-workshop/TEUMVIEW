@@ -51,6 +51,10 @@ if launcher_query not in s:
         s=s.replace('<application', '<queries>'+launcher_query+'</queries>\n    <application',1)
 p.write_text(s)
 PY
+# Icon PNGs are generated from scripts/generate_icons.py (design source:
+# branding/icon.svg) so the design versions as text; regenerate before
+# copying so a fresh checkout never ships stale checked-in PNGs.
+python3 scripts/generate_icons.py
 if [ -d branding/android-res ]; then
   cp -R branding/android-res/. android/app/src/main/res/
 fi
