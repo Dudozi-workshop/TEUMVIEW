@@ -101,7 +101,8 @@ class QuickTimerState {
 /// Stopwatch state, persisted like the timers: a running stopwatch stores
 /// its absolute start time plus accumulated milliseconds from earlier runs.
 class StopwatchState {
-  const StopwatchState({this.start = 0, this.accumulated = 0, this.laps = const []});
+  const StopwatchState(
+      {this.start = 0, this.accumulated = 0, this.laps = const []});
   final int start;
   final int accumulated;
   final List<int> laps;
@@ -117,7 +118,10 @@ class StopwatchState {
             ? (data['accumulated'] as int).clamp(0, 24 * 60 * 60 * 1000)
             : 0,
         laps: rawLaps is List
-            ? [for (final l in rawLaps) if (l is int && l >= 0) l].take(50).toList()
+            ? [
+                for (final l in rawLaps)
+                  if (l is int && l >= 0) l
+              ].take(50).toList()
             : const [],
       );
     } catch (_) {
@@ -135,7 +139,9 @@ class StopwatchState {
 
   int elapsedMs(DateTime now) =>
       accumulated +
-      (running ? (now.millisecondsSinceEpoch - start).clamp(0, 24 * 60 * 60 * 1000) : 0);
+      (running
+          ? (now.millisecondsSinceEpoch - start).clamp(0, 24 * 60 * 60 * 1000)
+          : 0);
 
   StopwatchState toggle(DateTime now) => running
       ? StopwatchState(accumulated: elapsedMs(now), laps: laps)
@@ -189,8 +195,8 @@ Widget _cardLabel(BuildContext context, IconData icon, String text) {
     Container(
       width: 6,
       height: 6,
-      decoration:
-          BoxDecoration(shape: BoxShape.circle, color: theme.colorScheme.primary),
+      decoration: BoxDecoration(
+          shape: BoxShape.circle, color: theme.colorScheme.primary),
     ),
     const SizedBox(width: 7),
     Icon(icon, size: 15, color: theme.colorScheme.onSurfaceVariant),
@@ -236,7 +242,8 @@ class _QuickTimerFaceState extends State<QuickTimerFace> {
     final controllers = [
       for (var i = 0; i < 3; i++)
         TextEditingController(
-            text: '${i < state.presets.length ? state.presets[i] : QuickTimerState.defaultPresets[i]}'),
+            text:
+                '${i < state.presets.length ? state.presets[i] : QuickTimerState.defaultPresets[i]}'),
     ];
     final result = await showDialog<List<int>>(
       context: context,
@@ -298,7 +305,8 @@ class _QuickTimerFaceState extends State<QuickTimerFace> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Expanded(child: _cardLabel(context, Icons.timer_outlined, '빠른 타이머')),
+            Expanded(
+                child: _cardLabel(context, Icons.timer_outlined, '빠른 타이머')),
             if (save != null && !compact)
               IconButton(
                 tooltip: '시간 변경',
@@ -309,16 +317,47 @@ class _QuickTimerFaceState extends State<QuickTimerFace> {
           ]),
           Expanded(
             child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  active || finished
-                      ? formatClockSeconds(left)
-                      : '${state.presets.first}:00',
-                  maxLines: 1,
-                  style: _digits(context, 64),
-                ),
-              ),
+              child: design == 'ring'
+                  ? AspectRatio(
+                      aspectRatio: 1,
+                      child: Stack(fit: StackFit.expand, children: [
+                        CircularProgressIndicator(
+                          value: active && state.duration > 0
+                              ? (left / state.duration)
+                                  .clamp(0.0, 1.0)
+                                  .toDouble()
+                              : 0,
+                          color: theme.colorScheme.primary,
+                          strokeWidth: 5,
+                          backgroundColor:
+                              theme.colorScheme.onSurface.withAlpha(38),
+                        ),
+                        Center(
+                            child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            child: Text(
+                              active || finished
+                                  ? formatClockSeconds(left)
+                                  : '${state.presets.first}:00',
+                              maxLines: 1,
+                              style: _digits(context, 48),
+                            ),
+                          ),
+                        )),
+                      ]),
+                    )
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        active || finished
+                            ? formatClockSeconds(left)
+                            : '${state.presets.first}:00',
+                        maxLines: 1,
+                        style: _digits(context, 64),
+                      ),
+                    ),
             ),
           ),
           if (finished)
@@ -329,17 +368,19 @@ class _QuickTimerFaceState extends State<QuickTimerFace> {
                       color: theme.colorScheme.primary,
                       fontWeight: FontWeight.w700)),
             ),
-          if (active && state.duration > 0)
+          if (design != 'ring' &&
+              ((active && state.duration > 0) || design == 'bar'))
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
-                  minHeight: 4,
-                  value: (left / state.duration).clamp(0.0, 1.0).toDouble(),
+                  minHeight: design == 'bar' ? 8 : 4,
+                  value: state.duration > 0
+                      ? (left / state.duration).clamp(0.0, 1.0).toDouble()
+                      : 0,
                   color: theme.colorScheme.primary,
-                  backgroundColor:
-                      theme.colorScheme.onSurface.withAlpha(38),
+                  backgroundColor: theme.colorScheme.onSurface.withAlpha(38),
                 ),
               ),
             ),
@@ -355,7 +396,8 @@ class _QuickTimerFaceState extends State<QuickTimerFace> {
                     selected: active && state.duration == minutes * 60,
                     onSelected: save == null
                         ? null
-                        : (_) => save!(state.start(minutes, DateTime.now()).encode()),
+                        : (_) => save!(
+                            state.start(minutes, DateTime.now()).encode()),
                   ),
                 ],
                 if (!compact) const Spacer(),
@@ -443,19 +485,42 @@ class _StopwatchFaceState extends State<StopwatchFace> {
     final save = widget.save;
     return LayoutBuilder(builder: (context, space) {
       final compact = space.maxWidth < 190 || space.maxHeight < 110;
-      final showLaps =
-          widget.design != 'digits' && state.laps.isNotEmpty && space.maxHeight >= 150;
+      final showLaps = widget.design == 'laps' &&
+          state.laps.isNotEmpty &&
+          space.maxHeight >= 150;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _cardLabel(context, Icons.timer_outlined, '스톱워치'),
           Expanded(
             child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(formatStopwatch(elapsed),
-                    maxLines: 1, style: _digits(context, 56)),
-              ),
+              child: widget.design == 'ring'
+                  ? AspectRatio(
+                      aspectRatio: 1,
+                      child: Stack(fit: StackFit.expand, children: [
+                        CircularProgressIndicator(
+                          value: (elapsed % 60000) / 60000,
+                          color: theme.colorScheme.primary,
+                          strokeWidth: 5,
+                          backgroundColor:
+                              theme.colorScheme.onSurface.withAlpha(38),
+                        ),
+                        Center(
+                            child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(formatStopwatch(elapsed),
+                                maxLines: 1, style: _digits(context, 42)),
+                          ),
+                        )),
+                      ]),
+                    )
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(formatStopwatch(elapsed),
+                          maxLines: 1, style: _digits(context, 56)),
+                    ),
             ),
           ),
           if (showLaps)
