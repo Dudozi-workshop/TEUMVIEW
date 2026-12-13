@@ -445,7 +445,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
             width: selected ? 1.5 : 1,
           ),
         ),
-        child: ListTile(
+        child: Material(
+          color: Colors.transparent,
+          child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           leading: Container(
             width: 40,
@@ -460,6 +462,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           subtitle: Text(subtitle),
           trailing: selected ? Icon(Icons.check_circle, color: scheme.primary) : null,
           onTap: onTap,
+          ),
         ),
       ),
     );
