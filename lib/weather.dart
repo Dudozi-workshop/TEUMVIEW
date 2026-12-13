@@ -141,7 +141,7 @@ Future<WeatherReading> _fetch(Uri uri, String key) async {
   if (_throttledUntil?.isAfter(now) == true)
     throw const HttpException('Weather throttled');
   final client = HttpClient()
-    ..userAgent = 'Teumview/0.1 (https://github.com/Dudozi-workshop/TEUMVIEW)'
+    ..userAgent = 'Teumview/0.1 dudoziworkshop@gmail.com'
     ..connectionTimeout = const Duration(seconds: 10);
   try {
     final request = await client
