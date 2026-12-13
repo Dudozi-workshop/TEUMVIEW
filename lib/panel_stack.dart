@@ -82,7 +82,8 @@ class PanelStacks {
       second: List.unmodifiable(s),
       firstIndex: clampIndex(f, firstIndex ?? this.firstIndex),
       secondIndex: clampIndex(s, secondIndex ?? this.secondIndex),
-      firstRotateSeconds: _rotate(firstRotateSeconds ?? this.firstRotateSeconds),
+      firstRotateSeconds:
+          _rotate(firstRotateSeconds ?? this.firstRotateSeconds),
       secondRotateSeconds:
           _rotate(secondRotateSeconds ?? this.secondRotateSeconds),
     );
@@ -213,8 +214,11 @@ class PanelStacks {
 
 /// Two-panel (or one-panel) surface. Landscape: left/right panels.
 /// Portrait: top/bottom panels. Each panel slides up/down through its
-/// card stack; a thin divider and dot indicator are the only chrome —
-/// no card backgrounds, spacing and hairlines only.
+/// card stack; a thin divider is the only permanent chrome — no card
+/// backgrounds, spacing and hairlines only. The dot indicator beside
+/// a panel stays hidden and only flashes briefly when that panel is
+/// touched or swiped (2026-12-13), unless [alwaysShowDots] is set for
+/// the editor preview.
 class PanelStackView extends StatefulWidget {
   const PanelStackView({
     super.key,
@@ -224,11 +228,16 @@ class PanelStackView extends StatefulWidget {
     this.interactive = true,
     this.shift = Offset.zero,
     this.autoRotate = true,
+    this.alwaysShowDots = false,
   });
   final PanelStacks stacks;
   final Widget Function(PanelCard card) cardBuilder;
   final void Function(int panel, int index)? onIndexChanged;
   final bool interactive;
+
+  /// Keep the dot indicators visible (editor preview). On the normal
+  /// and standby screens they appear only on touch/swipe, then fade.
+  final bool alwaysShowDots;
 
   /// Honour each panel's auto-rotate interval. Off in the editor
   /// preview so composition stays still while editing.
@@ -244,6 +253,21 @@ class PanelStackView extends StatefulWidget {
 class _PanelStackViewState extends State<PanelStackView> {
   final controllers = <int, PageController>{};
   final rotateTimers = <int, Timer>{};
+  final dotTimers = <int, Timer>{};
+  final visibleDotPanels = <int>{};
+
+  /// Shows [panel]'s dots briefly, then fades them out again. Called
+  /// on pointer down/move/up only, so auto-rotate never flashes them.
+  void _flashDots(int panel) {
+    if (widget.alwaysShowDots || !mounted) return;
+    dotTimers.remove(panel)?.cancel();
+    if (!visibleDotPanels.contains(panel)) {
+      setState(() => visibleDotPanels.add(panel));
+    }
+    dotTimers[panel] = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => visibleDotPanels.remove(panel));
+    });
+  }
 
   PageController controllerFor(int panel) => controllers.putIfAbsent(
       panel, () => PageController(initialPage: widget.stacks.indexOf(panel)));
@@ -277,8 +301,7 @@ class _PanelStackViewState extends State<PanelStackView> {
     final next = (current + 1) % cards.length;
     if (controller?.hasClients == true) {
       controller!.animateToPage(next,
-          duration: const Duration(milliseconds: 450),
-          curve: Curves.easeInOut);
+          duration: const Duration(milliseconds: 450), curve: Curves.easeInOut);
     } else {
       widget.onIndexChanged?.call(panel, next);
     }
@@ -301,8 +324,7 @@ class _PanelStackViewState extends State<PanelStackView> {
       }
     }
     if (old.stacks.firstRotateSeconds != widget.stacks.firstRotateSeconds ||
-        old.stacks.secondRotateSeconds !=
-            widget.stacks.secondRotateSeconds ||
+        old.stacks.secondRotateSeconds != widget.stacks.secondRotateSeconds ||
         old.stacks.single != widget.stacks.single ||
         old.autoRotate != widget.autoRotate ||
         old.stacks.first.length != widget.stacks.first.length ||
@@ -313,6 +335,9 @@ class _PanelStackViewState extends State<PanelStackView> {
 
   @override
   void dispose() {
+    for (final t in dotTimers.values) {
+      t.cancel();
+    }
     for (final t in rotateTimers.values) {
       t.cancel();
     }
@@ -338,60 +363,80 @@ class _PanelStackViewState extends State<PanelStackView> {
     final index = widget.stacks.indexOf(which);
     return Semantics(
       label: '$label ${index + 1}/${cards.length}',
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          PageView.builder(
-            key: ValueKey('panel_stack_$which'),
-            controller: controllerFor(which),
-            scrollDirection: Axis.vertical,
-            physics: widget.interactive
-                ? const PageScrollPhysics()
-                : const NeverScrollableScrollPhysics(),
-            itemCount: cards.length,
-            onPageChanged: (page) {
-              widget.onIndexChanged?.call(which, page);
-              _scheduleRotations();
-            },
-            itemBuilder: (context, i) => Padding(
-              padding: EdgeInsets.fromLTRB(
-                  20 + widget.shift.dx,
-                  16 + widget.shift.dy,
-                  20 - widget.shift.dx,
-                  16 - widget.shift.dy),
-              child: widget.cardBuilder(cards[i]),
-            ),
-          ),
-          if (cards.length > 1)
-            Align(
-              alignment: wide ? Alignment.centerRight : Alignment.bottomCenter,
-              child: Padding(
-                padding:
-                    EdgeInsets.only(right: wide ? 6 : 0, bottom: wide ? 0 : 6),
-                child: Flex(
-                  direction: wide ? Axis.vertical : Axis.horizontal,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < cards.length; i++)
-                      Container(
-                        width: 5,
-                        height: 5,
-                        margin: const EdgeInsets.all(2.5),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: i == index
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withAlpha(70),
-                        ),
-                      ),
-                  ],
-                ),
+      // Listener (not a gesture recognizer) so card controls, panel
+      // swipes and long-press-to-edit all keep working untouched.
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _flashDots(which),
+        onPointerMove: (_) => _flashDots(which),
+        onPointerUp: (_) => _flashDots(which),
+        onPointerCancel: (_) => _flashDots(which),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView.builder(
+              key: ValueKey('panel_stack_$which'),
+              controller: controllerFor(which),
+              scrollDirection: Axis.vertical,
+              physics: widget.interactive
+                  ? const PageScrollPhysics()
+                  : const NeverScrollableScrollPhysics(),
+              itemCount: cards.length,
+              onPageChanged: (page) {
+                widget.onIndexChanged?.call(which, page);
+                _scheduleRotations();
+              },
+              itemBuilder: (context, i) => Padding(
+                padding: EdgeInsets.fromLTRB(
+                    20 + widget.shift.dx,
+                    16 + widget.shift.dy,
+                    20 - widget.shift.dx,
+                    16 - widget.shift.dy),
+                child: widget.cardBuilder(cards[i]),
               ),
             ),
-        ],
+            if (cards.length > 1)
+              Align(
+                alignment:
+                    wide ? Alignment.centerRight : Alignment.bottomCenter,
+                child: AnimatedOpacity(
+                  key: ValueKey('panel_dots_$which'),
+                  opacity:
+                      widget.alwaysShowDots || visibleDotPanels.contains(which)
+                          ? 1
+                          : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: IgnorePointer(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                          right: wide ? 6 : 0, bottom: wide ? 0 : 6),
+                      child: Flex(
+                        direction: wide ? Axis.vertical : Axis.horizontal,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < cards.length; i++)
+                            Container(
+                              width: 5,
+                              height: 5,
+                              margin: const EdgeInsets.all(2.5),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: i == index
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withAlpha(70),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -579,8 +624,7 @@ class PanelStackEditor extends StatelessWidget {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(children: [
-                Text('자동 교체',
-                    style: TextStyle(color: muted, fontSize: 12)),
+                Text('자동 교체', style: TextStyle(color: muted, fontSize: 12)),
                 const SizedBox(width: 8),
                 for (final seconds in PanelStacks.rotateOptions)
                   Padding(
@@ -692,6 +736,8 @@ class PanelStackEditor extends StatelessWidget {
                       stacks: stacks,
                       interactive: false,
                       autoRotate: false,
+                      // Edit mode: dots may stay visible in the preview.
+                      alwaysShowDots: true,
                       cardBuilder: previewBuilder ??
                           (card) => Center(
                                 child: Text(labels[card.kind] ?? card.kind,

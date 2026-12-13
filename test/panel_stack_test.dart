@@ -116,6 +116,74 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('panel dots hidden until touch or swipe, then fade out',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 400);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var stacks = const PanelStacks(
+      first: [PanelCard('a', 'clock'), PanelCard('b', 'timer')],
+      second: [PanelCard('c', 'agenda'), PanelCard('d', 'weather')],
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, update) => PanelStackView(
+            stacks: stacks,
+            onIndexChanged: (panel, index) =>
+                update(() => stacks = stacks.withIndex(panel, index)),
+            cardBuilder: (card) => Center(child: Text(card.kind)),
+          ),
+        ),
+      ),
+    ));
+    double dotsOpacity(int panel) => tester
+        .widget<AnimatedOpacity>(find.byKey(ValueKey('panel_dots_$panel')))
+        .opacity;
+    // 평소에는 양쪽 다 숨김.
+    expect(dotsOpacity(0), 0);
+    expect(dotsOpacity(1), 0);
+    // 왼쪽 패널 터치: 그 패널 점만 잠깐 표시.
+    await tester.tap(find.byKey(const ValueKey('panel_stack_0')));
+    await tester.pump();
+    expect(dotsOpacity(0), 1);
+    expect(dotsOpacity(1), 0);
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(dotsOpacity(0), 0);
+    // 오른쪽 패널 스와이프: 그 패널 점 표시 후 다시 사라짐.
+    await tester.drag(
+        find.byKey(const ValueKey('panel_stack_1')), const Offset(0, -300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(dotsOpacity(1), 1);
+    expect(find.text('weather'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(dotsOpacity(1), 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('editor preview keeps panel dots visible', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: PanelStackView(
+          stacks: PanelStacks(
+            first: [PanelCard('a', 'clock'), PanelCard('b', 'timer')],
+            second: [PanelCard('c', 'agenda')],
+          ),
+          interactive: false,
+          autoRotate: false,
+          alwaysShowDots: true,
+          cardBuilder: _label,
+        ),
+      ),
+    ));
+    expect(
+        tester
+            .widget<AnimatedOpacity>(find.byKey(const ValueKey('panel_dots_0')))
+            .opacity,
+        1);
+  });
+
   testWidgets('single panel mode shows first panel large only', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(
