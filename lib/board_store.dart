@@ -127,7 +127,7 @@ class BoardStore {
         await prefs.setString('board_set_$id',jsonEncode(data));
       }
       final stacks=loadStacks(copy);
-      PanelCard remap(PanelCard c)=>PanelCard('${id}_${c.id}',c.kind);
+      PanelCard remap(PanelCard c)=>PanelCard('${id}_${c.id}',c.kind,size:c.size);
       await saveStacks(id,stacks.copyWith(
         first:[for(final c in stacks.first) remap(c)],
         second:[for(final c in stacks.second) remap(c)]));
@@ -162,12 +162,15 @@ class BoardStore {
       if(prefs.getString(key)==id || (id=='default' && key=='standby_day' && !prefs.containsKey(key))) await prefs.setString(key,'');
     }
   }
-  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private','charge_auto_show','charge_auto_exit','always_on_mode'].contains(k)||k.startsWith('board_')||k.startsWith('panel_stacks_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','theme_mode','accent_theme','dock_orientation','onboarding_template','night','awake','brightness','low_power','burnin','custom_skin'].contains(k);
+  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private','charge_auto_show','charge_auto_exit','always_on_mode'].contains(k)||k.startsWith('board_')||k.startsWith('panel_stacks_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','theme_mode','accent_theme','dock_orientation','onboarding_template','night','awake','brightness','low_power','burnin','custom_skin','theme_preset','photo_dim','focus_stats','steps_baseline'].contains(k);
   String export({bool includePersonal=false}) {
     final settings=<String,dynamic>{};
     final visibleTiles={for(final id in ids) ...{for(final wide in [false,true]) for(final t in load(id,wide).tiles) t.id, for(final c in [...loadStacks(id).first,...loadStacks(id).second]) c.id}};
     for(final k in prefs.getKeys().where(allowed)) {
       if(k.startsWith('board_photo_') && !includePersonal)continue;
+      // Focus history and the steps baseline are personal records:
+      // only in a personal backup, like card contents.
+      if((k=='focus_stats' || k=='steps_baseline') && !includePersonal)continue;
       if(k.startsWith('content_') && !k.startsWith('content_style_') &&
           (!includePersonal || !visibleTiles.contains(k.substring('content_'.length)))) continue;
       if(k=='custom_skin' && !includePersonal) {
@@ -188,6 +191,7 @@ class BoardStore {
       if(e.key=='dashboard_ids'){if(v is! List || v.isEmpty || v.any((x)=>x is! String || x.isEmpty) || v.toSet().length!=v.length) throw const FormatException('Invalid dashboards');}
       else if(e.key=='standby_idle' && !['0','1','5','15'].contains(v)){throw const FormatException('Invalid standby delay');}
       else if(e.key=='brightness'){if(v is! num || v<0.05 || v>1) throw const FormatException('Invalid brightness');}
+      else if(e.key=='photo_dim'){if(v is! num || v<0 || v>0.85) throw const FormatException('Invalid photo dim');}
       else if(['night','awake','burnin','low_power','standby_enabled','standby_private','charge_auto_show','charge_auto_exit','always_on_mode'].contains(e.key)){if(v is! bool) throw const FormatException('Invalid flag');}
       else if(v is! String) {throw const FormatException('Invalid value');}
     }

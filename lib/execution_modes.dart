@@ -131,6 +131,10 @@ const privateCardKinds = [
   'favorite',
   'notifications',
   'dday',
+  'alarm',
+  'steps',
+  'focusStats',
+  'quote',
 ];
 
 /// Unknown lock state counts as locked: masking fails closed.

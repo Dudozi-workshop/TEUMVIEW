@@ -224,3 +224,50 @@ class SkinPreview extends StatelessWidget {
     );
   }
 }
+
+/// One-tap theme presets: base mode + point color + clock face as a
+/// single combination, so the mood is chosen at once instead of
+/// tuning each knob. Applying one only changes mode/accent and the
+/// clock cards' face; card layout and content stay the customer's.
+class ThemePreset {
+  const ThemePreset(this.id, this.label, this.mode, this.accent,
+      this.clockDesign,
+      {this.oled = false});
+  final String id, label, clockDesign;
+  final SkinMode mode;
+  final AccentTheme accent;
+  final bool oled;
+
+  static const presets = [
+    ThemePreset('amber_flip', '앰버 플립', SkinMode.dark, AccentTheme.amber,
+        'flipAmber'),
+    ThemePreset('mint_dot', '민트 도트', SkinMode.dark, AccentTheme.mint, 'dot',
+        oled: true),
+    ThemePreset('midnight_thin', '미드나이트 얇은 숫자', SkinMode.dark,
+        AccentTheme.midnightBlue, 'light'),
+    ThemePreset(
+        'coral_bold', '코랄 굵은 숫자', SkinMode.dark, AccentTheme.coral, 'bold'),
+    ThemePreset('violet_segment', '바이올렛 세그먼트', SkinMode.dark,
+        AccentTheme.violet, 'segment', oled: true),
+    ThemePreset('light_analog', '라이트 아날로그', SkinMode.light,
+        AccentTheme.coral, 'twelve'),
+    ThemePreset('light_thin', '라이트 얇은 숫자', SkinMode.light,
+        AccentTheme.amber, 'light'),
+  ];
+
+  static ThemePreset? byId(String? id) {
+    for (final preset in presets) {
+      if (preset.id == id) return preset;
+    }
+    return null;
+  }
+}
+
+/// Photo-background dimming: how much black is laid over a photo
+/// background so thin numerals stay readable. Stored as `photo_dim`
+/// (0..0.85); the default matches the previous fixed overlay.
+const photoDimDefault = 0.33;
+double photoDimFromStored(double? value) =>
+    value == null || !value.isFinite
+        ? photoDimDefault
+        : value.clamp(0.0, 0.85).toDouble();

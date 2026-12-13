@@ -15,6 +15,11 @@ const deskDesigns = {
   'quickTimer': {'chips':'프리셋 버튼','digits':'얇은 숫자'},
   'stopwatch': {'laps':'랩 목록','digits':'얇은 숫자'},
   'calendar': {'month':'월간','week':'주간','day':'일간'},
+  'alarm': {'time':'알람 시각','remain':'남은 시간'},
+  'sun': {'both':'일출·일몰','next':'다음 해'},
+  'steps': {'count':'걸음수','ring':'원형 게이지'},
+  'focusStats': {'today':'오늘 집중','week':'이번 주 집중'},
+  'quote': {'line':'왼쪽 정렬','center':'가운데 정렬'},
 };
 /// Card surfaces offered in the style sheet. First entry is the confirmed
 /// navy card; it adapts to white in light mode (see [DeskStyle.surfaceOn]).

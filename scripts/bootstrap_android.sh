@@ -43,6 +43,8 @@ if '.DashboardMediaAccess' not in s:
 s=s.replace('android:label="틈뷰 음악"','android:label="틈뷰 음악 및 알림"').replace('            <meta-data android:name="android.service.notification.default_filter_types" android:value="" />\n','')
 if 'android.permission.CALL_PHONE' not in s:
     s=s.replace('<application', '<uses-permission android:name="android.permission.CALL_PHONE" />\n    <uses-feature android:name="android.hardware.telephony" android:required="false" />\n    <application', 1)
+if 'android.permission.ACTIVITY_RECOGNITION' not in s:
+    s=s.replace('<application', '<uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />\n    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />\n    <application', 1)
 launcher_query='<intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>'
 if launcher_query not in s:
     if '<queries>' in s:

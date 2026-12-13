@@ -5,13 +5,14 @@ import 'package:teumview/layout.dart';
 import 'package:teumview/timer_cards.dart';
 
 void main() {
-  test('card library has the 17 confirmed kinds plus legacy date', () {
+  test('card library has the 22 confirmed kinds plus legacy date', () {
     const confirmed = [
       'clock', 'worldClock', 'weather', 'battery', 'calendar', 'agenda',
       'tasks', 'memo', 'dday', 'timer', 'quickTimer', 'stopwatch', 'photo',
       'music', 'contact', 'notifications', 'favorite',
+      'alarm', 'sun', 'steps', 'focusStats', 'quote',
     ];
-    expect(confirmed.length, 17);
+    expect(confirmed.length, 22);
     for (final kind in confirmed) {
       expect(widgetKinds, contains(kind), reason: kind);
       expect(widgetLabels[kind], isNotNull, reason: kind);

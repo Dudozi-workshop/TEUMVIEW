@@ -32,11 +32,16 @@ class FocusFace extends StatefulWidget {
     required this.now,
     required this.design,
     required this.save,
+    this.onFinished,
   });
   final FocusClock clock;
   final DateTime now;
   final String design;
   final void Function(String)? save;
+
+  /// Called once when a running timer completes on screen (focus
+  /// stats recording); not called for already-finished timers.
+  final VoidCallback? onFinished;
   @override
   State<FocusFace> createState() => _FocusFaceState();
 }
@@ -50,7 +55,10 @@ class _FocusFaceState extends State<FocusFace> {
     final design = widget.design, save = widget.save;
     if (watcher.check(clock.end, now)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) fireTimerFinish(context, '집중 타이머');
+        if (mounted) {
+          fireTimerFinish(context, '집중 타이머');
+          widget.onFinished?.call();
+        }
       });
     }
     final left = clock.seconds(now), running = clock.end > 0 && left > 0;

@@ -41,11 +41,13 @@ class MainActivity : FlutterActivity() {
     private var music: MusicControls? = null
     private var accessories: AccessoryBattery? = null
     private var calendars: DeviceCalendars? = null
+    private var steps: StepCounter? = null
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == PhoneCards.CALL_PERMISSION) phoneCards?.callPermissionResult()
         if (requestCode == AccessoryBattery.REQUEST) accessories?.permissionResult()
         if (requestCode == DeviceCalendars.REQUEST) calendars?.permissionResult()
+        if (requestCode == StepCounter.REQUEST) steps?.permissionResult()
     }
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         phoneCards?.close()
@@ -56,6 +58,8 @@ class MainActivity : FlutterActivity() {
         calendars = null
         accessories?.close()
         accessories = null
+        steps?.close()
+        steps = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -64,6 +68,8 @@ class MainActivity : FlutterActivity() {
         music = MusicControls(this, flutterEngine)
         accessories = AccessoryBattery(this, flutterEngine)
         calendars = DeviceCalendars(this, flutterEngine)
+        steps = StepCounter(this, flutterEngine)
+        bindAlarmChannel(flutterEngine, this)
         bindStandbyChannel(flutterEngine, this)
     }
 }

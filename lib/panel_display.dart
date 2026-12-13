@@ -11,6 +11,7 @@ import 'dashboard_content.dart';
 import 'desk_cards.dart';
 import 'layout.dart';
 import 'execution_modes.dart';
+import 'skin.dart';
 import 'panel_stack.dart';
 
 const standbyChannel = MethodChannel('com.dudozi.teumview/standby');
@@ -125,7 +126,7 @@ class _PanelDisplayState extends State<PanelDisplay> {
                   Image.file(File(photo),
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-                if (photo != null) const ColoredBox(color: Color(0x55000000)),
+                if (photo != null) ColoredBox(color: Color.fromRGBO(0, 0, 0, photoDimFromStored(store.prefs.getDouble('photo_dim')))),
                 if (photo == null && wall != null)
                   Image.asset('assets/desk/$wall.jpg', fit: BoxFit.cover),
                 PanelStackView(

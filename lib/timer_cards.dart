@@ -212,11 +212,15 @@ class QuickTimerFace extends StatefulWidget {
     required this.now,
     required this.design,
     required this.save,
+    this.onFinished,
   });
   final QuickTimerState state;
   final DateTime now;
   final String design;
   final Future<void> Function(String)? save;
+
+  /// Called once when a running timer completes on screen.
+  final VoidCallback? onFinished;
   @override
   State<QuickTimerFace> createState() => _QuickTimerFaceState();
 }
@@ -280,7 +284,10 @@ class _QuickTimerFaceState extends State<QuickTimerFace> {
     final finished = state.end > 0 && state.duration > 0 && left == 0;
     if (watcher.check(state.end, now)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) fireTimerFinish(context, '빠른 타이머');
+        if (mounted) {
+          fireTimerFinish(context, '빠른 타이머');
+          widget.onFinished?.call();
+        }
       });
     }
     return LayoutBuilder(builder: (context, space) {

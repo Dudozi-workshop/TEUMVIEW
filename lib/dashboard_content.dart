@@ -15,8 +15,9 @@ import 'reading_card.dart';
 import 'weather.dart';
 import 'desk_cards.dart';
 import 'calendar_widgets.dart';
+import 'new_cards.dart';
 
-const widgetLabels = {'timer':'집중 타이머','quickTimer':'빠른 타이머','stopwatch':'스톱워치','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진 액자','music':'음악','favorite':'즐겨찾기 앱','contact':'연락처','notifications':'알림 모음','worldClock':'세계시계'};
+const widgetLabels = {'timer':'집중 타이머','quickTimer':'빠른 타이머','stopwatch':'스톱워치','clock':'시계','date':'날짜','weather':'날씨','calendar':'캘린더','agenda':'일정','tasks':'할 일','memo':'메모','battery':'배터리','dday':'디데이','photo':'사진 액자','music':'음악','favorite':'즐겨찾기 앱','contact':'연락처','notifications':'알림 모음','worldClock':'세계시계','alarm':'다음 알람','sun':'일출·일몰','steps':'걸음수','focusStats':'집중 통계','quote':'한 줄 문장'};
 class DashboardContent extends StatefulWidget {
   const DashboardContent({super.key,required this.tile,required this.prefs,required this.now,required this.editing,this.deskStyle,this.deskInk});
   final DeskStyle? deskStyle; final Color? deskInk;
@@ -63,10 +64,10 @@ class _ContentState extends State<DashboardContent> {
   }
   List<Map<String,dynamic>> get tasks {try{return (jsonDecode(saved) as List).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}catch(_){return [];}}
   String two(int n)=>n.toString().padLeft(2,'0');
-  Future<void> setWeatherLocation() async {
+  Future<void> setWeatherLocation({String title = '날씨 위치'}) async {
     final picked = await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(
       child:ListView(shrinkWrap:true,children:[
-        const ListTile(title:Text('날씨 위치')),
+        ListTile(title:Text(title)),
         for(final (city,coordinates) in const [('서울','37.57,126.98'),('부산','35.18,129.08'),('제주','33.50,126.53')])
           ListTile(leading:const Icon(Icons.place_outlined),title:Text(city),onTap:()=>Navigator.pop(ctx,coordinates)),
         ListTile(leading:const Icon(Icons.edit_location_alt_outlined),title:const Text('좌표 직접 입력'),onTap:()=>Navigator.pop(ctx,'manual')),
@@ -127,6 +128,49 @@ class _ContentState extends State<DashboardContent> {
         {'text': value.trim(), 'done': false},
       ]),
     );
+  }
+
+
+  /// Sun card coordinates: its own when set, otherwise reused from any
+  /// weather card already placed on a dashboard.
+  String? get sunCoordinates {
+    if (parseCoordinates(saved) != null) return saved;
+    for (final key in widget.prefs.getKeys()) {
+      if (!key.startsWith('panel_stacks_')) continue;
+      try {
+        final data = jsonDecode(widget.prefs.getString(key) ?? '');
+        if (data is! Map) continue;
+        for (final side in ['first', 'second']) {
+          final cards = data[side];
+          if (cards is! List) continue;
+          for (final card in cards) {
+            if (card is Map && card['kind'] == 'weather') {
+              final coords =
+                  widget.prefs.getString('content_${card['id']}') ?? '';
+              if (parseCoordinates(coords) != null) return coords;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  void recordFocus(int minutes, int endMillis) {
+    final stats = FocusStats.parse(widget.prefs.getString('focus_stats'));
+    final next = stats.record(DateTime.now(), minutes, endMillis);
+    if (!identical(next, stats)) {
+      widget.prefs.setString('focus_stats', next.encode());
+    }
+  }
+
+  Map<String, dynamic>? stepsBaseline() {
+    try {
+      final data = jsonDecode(widget.prefs.getString('steps_baseline') ?? '');
+      return data is Map ? Map<String, dynamic>.from(data) : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Widget notesCard(bool isTask, String? design) {
@@ -332,8 +376,8 @@ class _ContentState extends State<DashboardContent> {
       return ReadingCard(label: '날씨', icon: Icons.thermostat_outlined,
         value: reading == null ? state : '${reading.temperature.round()}°',
         detail: detail, onTap: widget.editing ? null : weatherOptions);
-    case 'timer':return FocusFace(clock:FocusClock(saved),now:now,design:style?.design??'digits',save:widget.editing?null:save);
-    case 'quickTimer':return QuickTimerFace(state:QuickTimerState.parse(saved),now:now,design:style?.design??'chips',save:widget.editing?null:save);
+    case 'timer':final clock=FocusClock(saved);return FocusFace(clock:clock,now:now,design:style?.design??'digits',save:widget.editing?null:save,onFinished:widget.editing?null:()=>recordFocus(FocusClock.duration~/60,clock.end));
+    case 'quickTimer':final state=QuickTimerState.parse(saved);return QuickTimerFace(state:state,now:now,design:style?.design??'chips',save:widget.editing?null:save,onFinished:widget.editing?null:()=>recordFocus(state.duration~/60,state.end));
     case 'stopwatch':return StopwatchFace(state:StopwatchState.parse(saved),design:style?.design??'laps',save:widget.editing?null:save);
     case 'agenda':return AgendaPanel(prefs:widget.prefs,editing:widget.editing,design:style?.design??'agenda');
     case 'calendar':final first=DateTime(now.year,now.month,1);final count=DateTime(now.year,now.month+1,0).day;return panel('${now.year}년 ${now.month}월',[for(var row=0;row<(count+first.weekday-1+6)~/7;row++) Row(children:[for(var col=0;col<7;col++) Expanded(child:Builder(builder:(_){final day=row*7+col-first.weekday+2;return Center(child:Text(day<1||day>count?'':'$day',style:TextStyle(fontSize:12,color:day==now.day?Theme.of(context).colorScheme.primary:null,fontWeight:day==now.day?FontWeight.w600:FontWeight.w300)));}))])]);
@@ -351,6 +395,11 @@ class _ContentState extends State<DashboardContent> {
     case 'worldClock':return WorldClock(raw:saved,now:now,save:save,editing:widget.editing);
     case 'notifications':return NotificationCard(active:!widget.editing,preview:style?.design=='preview');
     case 'music':return MusicCard(active:!widget.editing);
+    case 'alarm':return AlarmCard(raw:saved,now:now,design:style?.design??'time',save:widget.editing?null:save);
+    case 'sun':return SunCard(coordinates:sunCoordinates,now:now,design:style?.design??'both',onSetLocation:widget.editing?null:()=>setWeatherLocation(title:'일출·일몰 위치'));
+    case 'steps':return StepsCard(raw:saved,design:style?.design??'count',save:widget.editing?null:save,baseline:stepsBaseline,saveBaseline:(value)=>widget.prefs.setString('steps_baseline',jsonEncode(value)));
+    case 'focusStats':return FocusStatsCard(stats:FocusStats.parse(widget.prefs.getString('focus_stats')),now:now,design:style?.design??'today');
+    case 'quote':return QuoteCard(raw:saved,now:now,design:style?.design??'line',save:widget.editing?null:save);
     default:return const SizedBox.shrink();
   }}
 }

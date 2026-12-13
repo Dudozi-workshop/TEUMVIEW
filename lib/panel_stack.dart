@@ -9,22 +9,40 @@ import 'layout.dart';
 /// content (`content_<id>`) and style (`content_style_<id>`) stored by
 /// the old grid layout keep working unchanged.
 class PanelCard {
-  const PanelCard(this.id, this.kind);
+  const PanelCard(this.id, this.kind, {this.size = normalSize});
   final String id, kind;
-  Map<String, dynamic> toJson() => {'id': id, 'kind': kind};
+
+  /// Card size within the panel structure: the visible card's size
+  /// sets its panel's share of the screen (compact/normal/large) and
+  /// its inner padding. 1 (normal) is the default and is not stored.
+  final int size;
+  static const compactSize = 0;
+  static const normalSize = 1;
+  static const largeSize = 2;
+  static const sizeLabels = ['작게', '보통', '크게'];
+
+  PanelCard withSize(int value) =>
+      PanelCard(id, kind, size: value.clamp(compactSize, largeSize));
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'kind': kind, if (size != normalSize) 'size': size};
   static PanelCard? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final id = raw['id'], kind = raw['kind'];
     if (id is! String || id.isEmpty || kind is! String) return null;
     if (!widgetKinds.contains(kind)) return null;
-    return PanelCard(id, kind);
+    final size = raw['size'];
+    return PanelCard(id, kind,
+        size: size is int
+            ? size.clamp(PanelCard.compactSize, PanelCard.largeSize)
+            : PanelCard.normalSize);
   }
 
   @override
   bool operator ==(Object other) =>
-      other is PanelCard && other.id == id && other.kind == kind;
+      other is PanelCard && other.id == id && other.kind == kind && other.size == size;
   @override
-  int get hashCode => Object.hash(id, kind);
+  int get hashCode => Object.hash(id, kind, size);
 }
 
 /// Confirmed 2026-12-13 structure: two panels by default, each panel is
@@ -102,6 +120,13 @@ class PanelStacks {
   PanelStacks addCard(int panel, PanelCard card) => panel == 0
       ? copyWith(first: [...first, card])
       : copyWith(second: [...second, card]);
+
+  PanelStacks setCardSize(int panel, int at, int size) {
+    final cards = [...stack(panel)];
+    if (at < 0 || at >= cards.length) return this;
+    cards[at] = cards[at].withSize(size);
+    return panel == 0 ? copyWith(first: cards) : copyWith(second: cards);
+  }
 
   PanelStacks removeCard(int panel, int at) {
     final cards = [...stack(panel)]..removeAt(at);
@@ -386,14 +411,24 @@ class _PanelStackViewState extends State<PanelStackView> {
                 widget.onIndexChanged?.call(which, page);
                 _scheduleRotations();
               },
-              itemBuilder: (context, i) => Padding(
-                padding: EdgeInsets.fromLTRB(
-                    20 + widget.shift.dx,
-                    16 + widget.shift.dy,
-                    20 - widget.shift.dx,
-                    16 - widget.shift.dy),
-                child: widget.cardBuilder(cards[i]),
-              ),
+              itemBuilder: (context, i) {
+                // Size also breathes inside the panel: compact cards
+                // sit in more whitespace, large cards use the edges.
+                final inset = switch (cards[i].size) {
+                  PanelCard.compactSize => 34.0,
+                  PanelCard.largeSize => 10.0,
+                  _ => 20.0,
+                };
+                final vertical = inset * .8;
+                return Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      inset + widget.shift.dx,
+                      vertical + widget.shift.dy,
+                      inset - widget.shift.dx,
+                      vertical - widget.shift.dy),
+                  child: widget.cardBuilder(cards[i]),
+                );
+              },
             ),
             if (cards.length > 1)
               Align(
@@ -447,17 +482,30 @@ class _PanelStackViewState extends State<PanelStackView> {
       final wide = c.maxWidth > c.maxHeight;
       if (widget.stacks.single) return panel(0, wide);
       final hairline = Theme.of(context).dividerColor;
+      // The visible card's size sets its panel's share: a large card
+      // takes more of the screen, a compact one leaves room. Both
+      // panels at the same size stay equal, as before.
+      int flexOf(int which) {
+        final cards = widget.stacks.stack(which);
+        if (cards.isEmpty) return 3;
+        return switch (cards[widget.stacks.indexOf(which)].size) {
+          PanelCard.compactSize => 2,
+          PanelCard.largeSize => 4,
+          _ => 3,
+        };
+      }
+
       if (wide) {
         return Row(children: [
-          Expanded(child: panel(0, true)),
+          Expanded(flex: flexOf(0), child: panel(0, true)),
           VerticalDivider(width: 1, thickness: 1, color: hairline),
-          Expanded(child: panel(1, true)),
+          Expanded(flex: flexOf(1), child: panel(1, true)),
         ]);
       }
       return Column(children: [
-        Expanded(child: panel(0, false)),
+        Expanded(flex: flexOf(0), child: panel(0, false)),
         Divider(height: 1, thickness: 1, color: hairline),
-        Expanded(child: panel(1, false)),
+        Expanded(flex: flexOf(1), child: panel(1, false)),
       ]);
     });
   }
@@ -540,6 +588,17 @@ class PanelStackEditor extends StatelessWidget {
                       style: TextStyle(
                           fontWeight:
                               selected ? FontWeight.w600 : FontWeight.w400)),
+                ),
+                TextButton(
+                  key: ValueKey('stack_size_${card.id}'),
+                  style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 6)),
+                  onPressed: () => onChanged(stacks.setCardSize(panel, i,
+                      (card.size + 1) % PanelCard.sizeLabels.length)),
+                  child: Text(PanelCard.sizeLabels[card.size],
+                      style: TextStyle(color: muted, fontSize: 12)),
                 ),
                 IconButton(
                   key: ValueKey('stack_delete_${card.id}'),
