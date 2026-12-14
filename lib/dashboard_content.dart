@@ -904,17 +904,27 @@ class _ContentState extends State<DashboardContent> {
         ]);
       case 'photo':
         return PhotoFrame(
-            raw: saved, now: now, editing: widget.editing, save: save);
+            raw: saved,
+            now: now,
+            design: style?.design ?? 'full',
+            editing: widget.editing,
+            save: save);
       case 'favorite':
       case 'contact':
         return ShortcutCard(
             contact: widget.tile.kind == 'contact',
             raw: saved,
+            design: style?.design ??
+                (widget.tile.kind == 'contact' ? 'name' : 'icon'),
             save: save,
             editing: widget.editing);
       case 'worldClock':
         return WorldClock(
-            raw: saved, now: now, save: save, editing: widget.editing);
+            raw: saved,
+            now: now,
+            design: style?.design ?? 'city',
+            save: save,
+            editing: widget.editing);
       case 'notifications':
         return NotificationCard(
             active: !widget.editing, preview: style?.design == 'preview');

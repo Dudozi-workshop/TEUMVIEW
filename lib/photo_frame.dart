@@ -27,11 +27,18 @@ class PhotoFrame extends StatefulWidget {
     super.key,
     required this.raw,
     required this.now,
+    this.design = 'full',
     required this.save,
     required this.editing,
   });
   final String raw;
   final DateTime now;
+
+  /// 'full' (edge to edge), 'mat' (inner margin + hairline) or
+  /// 'caption' (hairline and a small date/count strip below). The
+  /// caption uses only today's date and the album position; photo
+  /// metadata is never read.
+  final String design;
   final Future<void> Function(String) save;
   final bool editing;
   @override
@@ -163,56 +170,107 @@ class _PhotoFrameState extends State<PhotoFrame> {
   @override
   Widget build(BuildContext context) {
     final path = current;
+    final theme = Theme.of(context);
+    Widget empty() => Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.image_outlined,
+                  size: 28, color: theme.colorScheme.primary),
+              const SizedBox(height: 8),
+              const Text('갤러리에서 사진 선택'),
+            ]),
+          ),
+        );
+    Widget photo({required bool countPill}) => Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.file(
+              File(path!),
+              fit: BoxFit.cover,
+              cacheWidth: 1280,
+              errorBuilder: (_, __, ___) => const Center(
+                child: FittedBox(child: Text('사진을 다시 선택해 주세요')),
+              ),
+            ),
+            if (countPill && album.length > 1)
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withAlpha(140),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text('${album.length}장',
+                      style:
+                          const TextStyle(color: Colors.white, fontSize: 12)),
+                ),
+              ),
+          ],
+        );
+    Widget face;
+    if (path == null) {
+      face = SizedBox.expand(child: empty());
+    } else if (widget.design == 'mat') {
+      // Paper-photo quiet: inner margin and one hairline, no pill.
+      face = Padding(
+        padding: const EdgeInsets.all(14),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border.all(
+                color: theme.colorScheme.onSurface.withValues(alpha: .28)),
+          ),
+          padding: const EdgeInsets.all(6),
+          child: ClipRect(child: photo(countPill: false)),
+        ),
+      );
+    } else if (widget.design == 'caption') {
+      final at = album.indexOf(path) + 1;
+      final caption = album.length > 1
+          ? '${widget.now.month}월 ${widget.now.day}일 · $at / ${album.length}'
+          : '${widget.now.month}월 ${widget.now.day}일';
+      face = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: ClipRect(child: photo(countPill: false))),
+          Container(
+              height: 1,
+              color: theme.colorScheme.onSurface.withValues(alpha: .22)),
+          Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: Row(children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle, color: theme.colorScheme.primary),
+              ),
+              const SizedBox(width: 8),
+              Text(caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant)),
+            ]),
+          ),
+        ],
+      );
+    } else {
+      // 'full': the confirmed face, photo edge to edge.
+      face = ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox.expand(child: photo(countPill: true)),
+      );
+    }
     return Semantics(
       button: !widget.editing,
       label: '사진 액자',
       child: InkWell(
         onTap: widget.editing || busy ? null : options,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox.expand(
-            child: path == null
-                ? Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.image_outlined,
-                            size: 28,
-                            color: Theme.of(context).colorScheme.primary),
-                        const SizedBox(height: 8),
-                        const Text('갤러리에서 사진 선택'),
-                      ]),
-                    ),
-                  )
-                : Stack(fit: StackFit.expand, children: [
-                    Image.file(
-                      File(path),
-                      fit: BoxFit.cover,
-                      cacheWidth: 1280,
-                      errorBuilder: (_, __, ___) => const Center(
-                        child: FittedBox(
-                            child: Text('사진을 다시 선택해 주세요')),
-                      ),
-                    ),
-                    if (album.length > 1)
-                      Positioned(
-                        left: 8,
-                        bottom: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withAlpha(140),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text('${album.length}장',
-                              style: const TextStyle(
-                                  color: Colors.white, fontSize: 12)),
-                        ),
-                      ),
-                  ]),
-          ),
-        ),
+        child: face,
       ),
     );
   }

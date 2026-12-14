@@ -9,8 +9,9 @@ const phoneChannel = MethodChannel('com.dudozi.teumview/phone');
 bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 class _AppIcon extends StatefulWidget {
-  const _AppIcon(this.package);
+  const _AppIcon(this.package, {this.size = 40});
   final String package;
+  final double size;
   @override
   State<_AppIcon> createState() => _AppIconState();
 }
@@ -29,8 +30,8 @@ class _AppIconState extends State<_AppIcon> {
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: icon,
     builder: (_, snapshot) => snapshot.hasData
-        ? Image.memory(snapshot.data!, width: 40, height: 40)
-        : const Icon(Icons.apps, size: 36),
+        ? Image.memory(snapshot.data!, width: widget.size, height: widget.size)
+        : Icon(Icons.apps, size: widget.size * .9),
   );
 }
 
@@ -39,11 +40,17 @@ class ShortcutCard extends StatefulWidget {
     super.key,
     required this.contact,
     required this.raw,
+    this.design,
     required this.save,
     required this.editing,
   });
   final bool contact, editing;
   final String raw;
+
+  /// Favorite faces: 'icon' (default), 'name', 'dot'.
+  /// Contact faces: 'name' (default), 'initial', 'line'.
+  /// Contact faces show the name only; the number is never rendered.
+  final String? design;
   final Future<void> Function(String) save;
   @override
   State<ShortcutCard> createState() => _ShortcutCardState();
@@ -124,10 +131,9 @@ class _ShortcutCardState extends State<ShortcutCard> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(
-                title: Text(selected['label'] ?? selected['number']),
-                subtitle: Text(selected['number']),
-              ),
+              // Name only, matching the card faces: the number is
+              // stored for the action but never shown on screen.
+              ListTile(title: Text(selected['label'] ?? '연락처')),
               ListTile(
                 leading: const Icon(Icons.call),
                 title: const Text('누르면 바로 전화'),
@@ -174,57 +180,133 @@ class _ShortcutCardState extends State<ShortcutCard> {
   @override
   Widget build(BuildContext context) {
     final data = config;
+    final theme = Theme.of(context);
+    // Name only: a contact without a label still never falls back to
+    // showing its number.
     final label =
-        data['label'] ?? data['number'] ?? (widget.contact ? '연락처 지정' : '앱 지정');
+        data['label'] ?? (widget.contact ? '연락처 지정' : '앱 지정');
+    final name = _android ? '$label' : 'Android에서 사용 가능';
     final enabled = _android && !widget.editing;
-    final icon = data['app'] is String && enabled
-        ? _AppIcon(data['app'])
-        : Icon(
-            widget.contact
-                ? (data['action'] == 'message'
-                      ? Icons.message_outlined
-                      : Icons.call_outlined)
-                : Icons.apps,
-            size: 36,
-          );
+    final design = widget.design ?? (widget.contact ? 'name' : 'icon');
+    Widget appIcon(double size) => data['app'] is String && enabled
+        ? _AppIcon(data['app'], size: size)
+        : Icon(Icons.apps, size: size * .9);
+    Widget dot() => Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle, color: theme.colorScheme.primary),
+        );
+    Widget thinName(double size) => Text(name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+            fontSize: size,
+            height: 1.15,
+            fontWeight: FontWeight.w300,
+            color: theme.colorScheme.onSurface));
+    Widget caption(String text) => Text(text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelSmall
+            ?.copyWith(color: theme.colorScheme.onSurfaceVariant));
+    final actionHint = data['action'] == 'message' ? '문자' : '전화';
+
+    Widget face;
+    if (widget.contact && design == 'initial') {
+      final initial = name.isEmpty ? '?' : String.fromCharCode(name.runes.first);
+      face = Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 64,
+          height: 64,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+                color: theme.colorScheme.onSurface.withValues(alpha: .35)),
+          ),
+          child: Text(initial,
+              style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w300,
+                  color: theme.colorScheme.primary)),
+        ),
+        const SizedBox(width: 16),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [thinName(30), const SizedBox(height: 4), caption(actionHint)],
+          ),
+        ),
+      ]);
+    } else if (widget.contact && design == 'line') {
+      face = Row(mainAxisSize: MainAxisSize.min, children: [
+        dot(),
+        const SizedBox(width: 12),
+        Flexible(child: thinName(24)),
+      ]);
+    } else if (widget.contact) {
+      // 'name': the name leads, one hairline under it.
+      face = Column(mainAxisSize: MainAxisSize.min, children: [
+        thinName(44),
+        const SizedBox(height: 12),
+        Container(
+            width: 56,
+            height: 1,
+            color: theme.colorScheme.onSurface.withValues(alpha: .3)),
+        const SizedBox(height: 10),
+        caption('연락처 · $actionHint'),
+      ]);
+    } else if (design == 'name') {
+      // Small icon, thin large name: panel tone survives loud icons.
+      face = Row(mainAxisSize: MainAxisSize.min, children: [
+        appIcon(30),
+        const SizedBox(width: 14),
+        Flexible(child: thinName(36)),
+      ]);
+    } else if (design == 'dot') {
+      face = Row(mainAxisSize: MainAxisSize.min, children: [
+        dot(),
+        const SizedBox(width: 12),
+        Flexible(child: thinName(24)),
+      ]);
+    } else {
+      // 'icon': the confirmed face, icon large in the middle.
+      face = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary.withAlpha(28),
+              borderRadius: BorderRadius.circular(16),
+              border:
+                  Border.all(color: theme.colorScheme.primary.withAlpha(70)),
+            ),
+            child: appIcon(52),
+          ),
+          const SizedBox(height: 8),
+          Text(name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall),
+          caption('즐겨찾기 앱'),
+        ],
+      );
+    }
     return Stack(
       children: [
         Positioned.fill(
-          child: InkWell(
-            onTap: enabled ? () => useShortcut(false) : null,
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withAlpha(28),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primary
-                                .withAlpha(70)),
-                      ),
-                      child: icon,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(_android ? '$label' : 'Android에서 사용 가능',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall),
-                    Text(widget.contact ? '연락처' : '즐겨찾기 앱',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant)),
-                  ],
+          child: Semantics(
+            button: enabled,
+            label: name,
+            child: InkWell(
+              onTap: enabled ? () => useShortcut(false) : null,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: face),
                 ),
               ),
             ),

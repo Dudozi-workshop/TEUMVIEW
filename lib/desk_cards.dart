@@ -85,6 +85,11 @@ const deskDesigns = {
   'countdown': {'dday': '디데이', 'date': '날짜'},
   'breathing': {'circle': '원', 'count': '숫자'},
   'ambientSound': {'rain': '빗소리', 'ocean': '파도', 'wind': '바람'},
+  'worldClock': {'city': '한 도시 크게', 'seoul': '서울과 비교', 'arc': '낮·밤 아크'},
+  'photo': {'full': '꽉 찬 사진', 'mat': '매트 액자', 'caption': '아래 캡션 띠'},
+  'favorite': {'icon': '아이콘 크게', 'name': '이름 중심', 'dot': '점 + 이름'},
+  // Contact faces show the name only; no face exposes the number.
+  'contact': {'name': '이름 크게', 'initial': '이니셜 원', 'line': '한 줄'},
 };
 
 /// Card surfaces offered in the style sheet. First entry is the confirmed

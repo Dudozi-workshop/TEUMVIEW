@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,8 +11,11 @@ import 'package:teumview/focus_timer.dart';
 import 'package:teumview/google_calendar_service.dart';
 import 'package:teumview/layout.dart';
 import 'package:teumview/music_card.dart';
+import 'package:teumview/phone_cards.dart';
+import 'package:teumview/photo_frame.dart';
 import 'package:teumview/timer_cards.dart';
 import 'package:teumview/weather.dart';
+import 'package:teumview/world_clock.dart';
 
 void main() {
   Widget host(Widget child, [Size size = const Size(360, 240)]) => MaterialApp(
@@ -45,6 +49,10 @@ void main() {
       'battery': ['bar', 'ring', 'percent', 'line'],
       'date': ['standard', 'big', 'line'],
       'dday': ['standard', 'big', 'line'],
+      'worldClock': ['city', 'seoul', 'arc'],
+      'photo': ['full', 'mat', 'caption'],
+      'favorite': ['icon', 'name', 'dot'],
+      'contact': ['name', 'initial', 'line'],
     };
     for (final entry in expected.entries) {
       for (final id in entry.value) {
@@ -58,6 +66,30 @@ void main() {
     // Unknown stored values still fall back to the first design.
     expect(DeskStyle.read('clock', '{"design":"removed"}').design, 'light');
     expect(DeskStyle.read('music', null).design, 'minimal');
+    // The four newly covered kinds keep their confirmed face as default
+    // and round-trip a chosen design through storage encoding.
+    expect(DeskStyle.read('worldClock', null).design, 'city');
+    expect(DeskStyle.read('photo', null).design, 'full');
+    expect(DeskStyle.read('favorite', null).design, 'icon');
+    expect(DeskStyle.read('contact', null).design, 'name');
+    for (final kind in ['worldClock', 'photo', 'favorite', 'contact']) {
+      for (final id in deskDesigns[kind]!.keys) {
+        final style = DeskStyle(id, deskDefaultSurface, 100);
+        expect(DeskStyle.read(kind, style.encode()).design, id);
+      }
+    }
+    // Every widget kind now offers at least one design choice.
+    for (final kind in widgetKinds) {
+      expect(deskDesigns[kind], isNotNull, reason: kind);
+    }
+  });
+
+  test('seoul diff wording covers sign, minutes and same time', () {
+    expect(seoulDiffText(const Duration(hours: 7)), '서울보다 +7시간');
+    expect(seoulDiffText(const Duration(hours: -3, minutes: -30)),
+        '서울보다 −3시간 30분');
+    expect(seoulDiffText(const Duration(minutes: 30)), '서울보다 +30분');
+    expect(seoulDiffText(Duration.zero), '서울과 같은 시간');
   });
 
   test('word clock wording covers period, hour and minute', () {
@@ -214,6 +246,112 @@ void main() {
       await tester.pumpWidget(host(MusicCard(active: false, design: design)));
       expect(find.text('음악'), findsOneWidget);
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('world clock city, seoul comparison and arc render',
+      (tester) async {
+    final now = DateTime.utc(2026, 12, 14, 9, 9);
+    Widget clock(String design) => host(WorldClock(
+          raw: 'Europe/London',
+          now: now,
+          design: design,
+          save: (_) async {},
+          editing: false,
+        ));
+
+    await tester.pumpWidget(clock('city'));
+    expect(find.text('런던'), findsOneWidget);
+    expect(find.textContaining('GMT'), findsOneWidget);
+
+    await tester.pumpWidget(clock('seoul'));
+    expect(find.text('서울보다 −9시간'), findsOneWidget);
+
+    await tester.pumpWidget(clock('arc'));
+    expect(find.text('0시'), findsOneWidget);
+    expect(find.text('12시'), findsOneWidget);
+    expect(find.byType(CustomPaint), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('photo full, mat and caption render without metadata',
+      (tester) async {
+    // 1x1 transparent PNG written to a temp file; the caption must come
+    // from the date and album position only.
+    final dir = Directory.systemTemp.createTempSync('teumview_photo_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=');
+    final one = File('${dir.path}/one.png')..writeAsBytesSync(png);
+    final two = File('${dir.path}/two.png')..writeAsBytesSync(png);
+    final raw = FrameAlbum.encode([one.path, two.path]);
+    Widget frame(String design) => host(PhotoFrame(
+          raw: raw,
+          now: DateTime(2026, 12, 14, 18, 9),
+          design: design,
+          save: (_) async {},
+          editing: false,
+        ));
+
+    await tester.pumpWidget(frame('full'));
+    await tester.pump();
+    expect(find.text('2장'), findsOneWidget);
+
+    await tester.pumpWidget(frame('mat'));
+    await tester.pump();
+    expect(find.text('2장'), findsNothing);
+
+    await tester.pumpWidget(frame('caption'));
+    await tester.pump();
+    expect(find.textContaining('12월 14일 · '), findsOneWidget);
+    expect(find.textContaining('/ 2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('favorite icon, name and dot render the app name',
+      (tester) async {
+    final bus = TestWidgetsFlutterBinding.ensureInitialized()
+        .defaultBinaryMessenger;
+    bus.setMockMethodCallHandler(phoneChannel, (call) async => null);
+    addTearDown(() => bus.setMockMethodCallHandler(phoneChannel, null));
+    for (final design in ['icon', 'name', 'dot']) {
+      await tester.pumpWidget(host(ShortcutCard(
+        contact: false,
+        raw: '{"app":"test.music","label":"음악 앱"}',
+        design: design,
+        save: (_) async {},
+        editing: false,
+      )));
+      await tester.pump();
+      expect(find.text('음악 앱'), findsOneWidget, reason: design);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('contact faces show the name and never the number',
+      (tester) async {
+    const number = '010-0000-1234';
+    for (final design in ['name', 'initial', 'line']) {
+      await tester.pumpWidget(host(ShortcutCard(
+        contact: true,
+        raw: '{"label":"김상현","number":"$number","action":"call"}',
+        design: design,
+        save: (_) async {},
+        editing: false,
+      )));
+      expect(find.text('김상현'), findsOneWidget, reason: design);
+      expect(find.textContaining(number), findsNothing, reason: design);
+    }
+    // No label stored: still no number fallback.
+    await tester.pumpWidget(host(ShortcutCard(
+      contact: true,
+      raw: '{"number":"$number","action":"message"}',
+      design: 'name',
+      save: (_) async {},
+      editing: false,
+    )));
+    expect(find.text('연락처 지정'), findsOneWidget);
+    expect(find.textContaining(number), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
