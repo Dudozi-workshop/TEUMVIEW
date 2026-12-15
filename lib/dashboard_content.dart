@@ -927,7 +927,7 @@ class _ContentState extends State<DashboardContent> {
             editing: widget.editing);
       case 'notifications':
         return NotificationCard(
-            active: !widget.editing, preview: style?.design == 'preview');
+            active: !widget.editing, design: style?.design ?? 'icons');
       case 'music':
         return MusicCard(
             active: !widget.editing, design: style?.design ?? 'minimal');

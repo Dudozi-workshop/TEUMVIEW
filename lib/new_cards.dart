@@ -82,6 +82,7 @@ class QuietCard extends StatelessWidget {
                       maxLines: 1,
                       style: TextStyle(
                         fontFamily: 'DeskLight',
+                        fontFamilyFallback: const ['sans-serif'],
                         fontWeight: FontWeight.w300,
                         fontSize: 72,
                         height: 1.05,
@@ -267,6 +268,38 @@ class _AlarmCardState extends State<AlarmCard> {
       );
     }
     final tomorrow = target.day != now.day;
+    if (widget.design == 'line') {
+      final theme = Theme.of(context);
+      return Semantics(
+        label: '다음 알람 ${clockText(target)}, ${untilText(now, target)}',
+        button: widget.save != null,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: widget.save == null ? null : _edit,
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.alarm, size: 22, color: theme.colorScheme.primary),
+                const SizedBox(width: 12),
+                Text(clockText(target),
+                    style: TextStyle(
+                      fontFamily: 'DeskLight',
+                      fontWeight: FontWeight.w300,
+                      fontSize: 54,
+                      height: 1.05,
+                      color: theme.colorScheme.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    )),
+                const SizedBox(width: 14),
+                Text('${tomorrow ? '내일 · ' : ''}${untilText(now, target)}',
+                    style: theme.textTheme.bodyMedium),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
     final remain = widget.design == 'remain';
     return QuietCard(
       label: '다음 알람',
@@ -366,7 +399,7 @@ class SunCard extends StatelessWidget {
         onTap: onSetLocation,
       );
     }
-    final daylight = times.sunset - times.sunrise;
+    final daylight = (times.sunset - times.sunrise) % 1440;
     final daylightText = '낮 ${daylight ~/ 60}시간 ${daylight % 60}분';
     if (design == 'next') {
       final nowMinutes = now.hour * 60 + now.minute;
@@ -385,6 +418,51 @@ class SunCard extends StatelessWidget {
       );
     }
     final theme = Theme.of(context);
+    if (design == 'arc') {
+      final nowMinutes = now.hour * 60 + now.minute;
+      final span = math.max(1, times.sunset - times.sunrise);
+      final t = ((nowMinutes - times.sunrise) / span).clamp(0.0, 1.0);
+      return Semantics(
+        label:
+            '일출 ${minutesText(times.sunrise)}, 일몰 ${minutesText(times.sunset)}, $daylightText',
+        button: onSetLocation != null,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onSetLocation,
+          child: LayoutBuilder(builder: (context, c) {
+            final compact = c.maxHeight < 92;
+            return Column(children: [
+              Expanded(
+                child: CustomPaint(
+                  size: Size.infinite,
+                  painter: _SunArcPainter(
+                    t.toDouble(),
+                    nowMinutes >= times.sunrise && nowMinutes <= times.sunset,
+                    theme.colorScheme.onSurface,
+                    theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('일출 ${minutesText(times.sunrise)}',
+                      style: theme.textTheme.bodySmall),
+                  const SizedBox(width: 18),
+                  if (!compact) ...[
+                    Text(daylightText, style: theme.textTheme.bodySmall),
+                    const SizedBox(width: 18),
+                  ],
+                  Text('일몰 ${minutesText(times.sunset)}',
+                      style: theme.textTheme.bodySmall),
+                ]),
+              ),
+            ]);
+          }),
+        ),
+      );
+    }
     Widget side(String label, int at, IconData icon) => Expanded(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -419,19 +497,22 @@ class SunCard extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onSetLocation,
-        child: Column(children: [
-          Expanded(
-            child: Row(children: [
-              side('일출', times.sunrise, Icons.wb_sunny_outlined),
-              const SizedBox(width: 16),
-              side('일몰', times.sunset, Icons.nights_stay_outlined),
-            ]),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(daylightText, style: theme.textTheme.bodySmall),
-          ),
-        ]),
+        child: LayoutBuilder(builder: (context, c) {
+          return Column(children: [
+            Expanded(
+              child: Row(children: [
+                side('일출', times.sunrise, Icons.wb_sunny_outlined),
+                const SizedBox(width: 16),
+                side('일몰', times.sunset, Icons.nights_stay_outlined),
+              ]),
+            ),
+            if (c.maxHeight >= 92)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(daylightText, style: theme.textTheme.bodySmall),
+              ),
+          ]);
+        }),
       ),
     );
   }
@@ -674,6 +755,17 @@ class _StepsCardState extends State<StepsCard> {
             ),
           );
         }
+        if (widget.design == 'remain') {
+          final left = goal - count;
+          return QuietCard(
+            label: '남은 걸음',
+            value: left <= 0 ? '달성' : '$left',
+            detail: '오늘 $count걸음 · 목표 $goal',
+            icon: Icons.directions_walk,
+            fraction: fraction,
+            onTap: widget.save == null ? null : _tap,
+          );
+        }
         return QuietCard(
           label: '걸음수',
           value: '$count',
@@ -794,6 +886,84 @@ class FocusStatsCard extends StatelessWidget {
         value: '0분',
         detail: '아직 기록 없음 · 타이머를 완료하면 쌓여요',
         icon: Icons.insights_outlined,
+      );
+    }
+    if (design == 'bars') {
+      final theme = Theme.of(context);
+      final monday = DateTime(now.year, now.month, now.day)
+          .subtract(Duration(days: now.weekday - 1));
+      final values = [
+        for (var i = 0; i < 7; i++)
+          stats.on(monday.add(Duration(days: i))).minutes
+      ];
+      final peak = values.fold(1, math.max);
+      const labels = ['월', '화', '수', '목', '금', '토', '일'];
+      return Semantics(
+        label:
+            '이번 주 집중 ${minutesDurationText(week.minutes)}, 오늘 ${minutesDurationText(today.minutes)}',
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle, color: theme.colorScheme.primary),
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text('이번 주 집중',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium),
+              ),
+              const SizedBox(width: 8),
+              Text(minutesDurationText(week.minutes),
+                  style: theme.textTheme.bodySmall),
+            ]),
+            const SizedBox(height: 10),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < 7; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: FractionallySizedBox(
+                                heightFactor:
+                                    (values[i] / peak).clamp(0.04, 1.0),
+                                child: Container(
+                                  width: 3,
+                                  decoration: BoxDecoration(
+                                    color: i == now.weekday - 1
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.onSurface
+                                            .withAlpha(90),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(labels[i], style: theme.textTheme.labelSmall),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       );
     }
     if (design == 'week') {
@@ -923,7 +1093,12 @@ class QuoteCard extends StatelessWidget {
               ),
               if (c.maxHeight >= 120) ...[
                 const SizedBox(height: 10),
-                Text(raw.trim().isEmpty ? '오늘의 문장' : '내 문장',
+                Text(
+                    design == 'dated'
+                        ? '${now.month}월 ${now.day}일 ${'월화수목금토일'[now.weekday - 1]}요일'
+                        : raw.trim().isEmpty
+                            ? '오늘의 문장'
+                            : '내 문장',
                     style: theme.textTheme.bodySmall),
               ],
             ],
@@ -932,4 +1107,57 @@ class QuoteCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Daylight arc: hairline semicircle from sunrise to sunset with the
+/// sun as one accent dot; before sunrise / after sunset the dot rests
+/// dimmed at the nearer end.
+class _SunArcPainter extends CustomPainter {
+  _SunArcPainter(this.t, this.daytime, this.ink, this.accent);
+  final double t;
+  final bool daytime;
+  final Color ink, accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = math.min(size.width / 2, size.height) - 6;
+    if (radius <= 4) return;
+    final center = Offset(size.width / 2, size.height - 4);
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawArc(
+      rect,
+      math.pi,
+      math.pi,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = ink.withAlpha(70),
+    );
+    // Horizon hairline.
+    canvas.drawLine(
+      Offset(center.dx - radius, center.dy),
+      Offset(center.dx + radius, center.dy),
+      Paint()
+        ..strokeWidth = 1
+        ..color = ink.withAlpha(50),
+    );
+    final angle = math.pi + math.pi * t;
+    final dot = Offset(
+      center.dx + radius * math.cos(angle),
+      center.dy + radius * math.sin(angle),
+    );
+    canvas.drawCircle(
+      dot,
+      5,
+      Paint()..color = accent.withAlpha(daytime ? 235 : 90),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SunArcPainter old) =>
+      old.t != t ||
+      old.daytime != daytime ||
+      old.ink != ink ||
+      old.accent != accent;
 }

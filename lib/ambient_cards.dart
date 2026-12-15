@@ -112,9 +112,72 @@ class MoonCard extends StatelessWidget {
     final moon = moonPhase(now);
     final percent = (moon.illumination * 100).round();
     final toFull = daysToFullMoon(now);
-    final detail = toFull == 0
-        ? '오늘 보름달 · 밝기 $percent%'
-        : '보름달까지 $toFull일 · 밝기 $percent%';
+    final detail =
+        toFull == 0 ? '오늘 보름달 · 밝기 $percent%' : '보름달까지 $toFull일 · 밝기 $percent%';
+    if (design == 'week') {
+      return Semantics(
+        label: '달 위상, ${moon.name}, $detail',
+        excludeSemantics: true,
+        child: LayoutBuilder(builder: (context, c) {
+          final compact = c.maxHeight < 92;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (!compact) ...[
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: theme.colorScheme.primary),
+                  ),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text('달 위상 · ${moon.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+              ],
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Column(mainAxisSize: MainAxisSize.min, children: [
+                      CustomPaint(
+                        size: Size.square((c.maxWidth / 7 - 6)
+                            .clamp(14.0, i == 0 ? 34.0 : 26.0)),
+                        painter: _MoonPainter(
+                          moonPhase(now.add(Duration(days: i))).ageDays /
+                              29.53058867,
+                          theme.colorScheme.onSurface,
+                          i == 0
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurface.withAlpha(150),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(i == 0 ? '오늘' : '+$i',
+                          style: theme.textTheme.labelSmall),
+                    ]),
+                ],
+              ),
+              if (!compact) ...[
+                const SizedBox(height: 10),
+                Text(detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall),
+              ],
+            ],
+          );
+        }),
+      );
+    }
     if (design == 'age') {
       return QuietCard(
         label: '달 위상',
@@ -128,7 +191,8 @@ class MoonCard extends StatelessWidget {
       label: '달 위상, ${moon.name}, $detail',
       excludeSemantics: true,
       child: LayoutBuilder(builder: (context, c) {
-        final side = math.min(c.maxHeight * 0.72, 150.0);
+        final side =
+            math.min(math.min(c.maxHeight * 0.72, c.maxWidth * 0.42), 150.0);
         return Row(children: [
           CustomPaint(
             size: Size.square(side),
@@ -144,22 +208,23 @@ class MoonCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: theme.colorScheme.primary),
-                  ),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text('달 위상',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium),
-                  ),
-                ]),
+                if (c.maxHeight >= 110)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: theme.colorScheme.primary),
+                    ),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text('달 위상',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium),
+                    ),
+                  ]),
                 const SizedBox(height: 6),
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -173,11 +238,13 @@ class MoonCard extends StatelessWidget {
                         color: theme.colorScheme.onSurface,
                       )),
                 ),
-                const SizedBox(height: 8),
-                Text(detail,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall),
+                if (c.maxHeight >= 110) ...[
+                  const SizedBox(height: 8),
+                  Text(detail,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall),
+                ],
               ],
             ),
           ),
@@ -298,9 +365,8 @@ class _AirCardState extends State<AirCard> {
   bool busy = false;
   bool failed = false;
 
-  (double, double)? get _coords => widget.coordinates == null
-      ? null
-      : parseCoordinates(widget.coordinates!);
+  (double, double)? get _coords =>
+      widget.coordinates == null ? null : parseCoordinates(widget.coordinates!);
 
   Future<void> _refresh() async {
     final coords = _coords;
@@ -344,9 +410,7 @@ class _AirCardState extends State<AirCard> {
       return QuietCard(
         label: '미세먼지',
         value: '위치 없음',
-        detail: widget.onSetLocation == null
-            ? null
-            : '눌러서 위치 설정 · 날씨 위치 재사용',
+        detail: widget.onSetLocation == null ? null : '눌러서 위치 설정 · 날씨 위치 재사용',
         icon: Icons.air,
         onTap: widget.onSetLocation,
       );
@@ -361,12 +425,104 @@ class _AirCardState extends State<AirCard> {
         onTap: failed ? _refresh : null,
       );
     }
-    String amount(double? value) =>
-        value == null ? '—' : '${value.round()}㎍/㎥';
-    final values =
-        '초미세 ${amount(current.pm25)} · 미세 ${amount(current.pm10)}';
+    String amount(double? value) => value == null ? '—' : '${value.round()}㎍/㎥';
+    final values = '초미세 ${amount(current.pm25)} · 미세 ${amount(current.pm10)}';
     final stamp =
         '${_two(current.fetchedAt.hour)}:${_two(current.fetchedAt.minute)} 기준 · Open-Meteo';
+    if (widget.design == 'bar') {
+      final theme = Theme.of(context);
+      final value =
+          current.pm25 ?? (current.pm10 == null ? 0 : current.pm10! / 2);
+      // Scale 0..100 with Korean grade breaks at 15/35/75.
+      final t = (value / 100).clamp(0.0, 1.0).toDouble();
+      return Semantics(
+        label: '미세먼지 ${current.grade}, $values',
+        button: true,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: _refresh,
+          child: LayoutBuilder(builder: (context, c) {
+            final compact = c.maxHeight < 92;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (!compact)
+                  Row(children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: theme.colorScheme.primary),
+                    ),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text('미세먼지',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium),
+                    ),
+                  ]),
+                const SizedBox(height: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(current.grade,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w300,
+                          fontSize: 56,
+                          height: 1.05,
+                          color: theme.colorScheme.onSurface,
+                        )),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                LayoutBuilder(builder: (context, bar) {
+                  return Stack(clipBehavior: Clip.none, children: [
+                    Container(
+                      height: 2,
+                      color: theme.colorScheme.onSurface.withAlpha(50),
+                    ),
+                    for (final mark in [0.15, 0.35, 0.75])
+                      Positioned(
+                        left: bar.maxWidth * mark,
+                        top: -3,
+                        child: Container(
+                          width: 1,
+                          height: 8,
+                          color: theme.colorScheme.onSurface.withAlpha(110),
+                        ),
+                      ),
+                    Positioned(
+                      left: (bar.maxWidth * t).clamp(0, bar.maxWidth - 8),
+                      top: -4,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  ]);
+                }),
+                if (!compact) ...[
+                  const SizedBox(height: 12),
+                  Text('$values\n$stamp',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall),
+                ],
+              ],
+            );
+          }),
+        ),
+      );
+    }
     if (widget.design == 'values') {
       return QuietCard(
         label: '미세먼지 · ${current.grade}',
@@ -442,8 +598,11 @@ class CountdownSetting {
   }
 }
 
-String countdownText(int days) =>
-    days == 0 ? 'D-Day' : days > 0 ? 'D-$days' : 'D+${-days}';
+String countdownText(int days) => days == 0
+    ? 'D-Day'
+    : days > 0
+        ? 'D-$days'
+        : 'D+${-days}';
 
 class CountdownCard extends StatelessWidget {
   const CountdownCard({
@@ -524,6 +683,20 @@ class CountdownCard extends StatelessWidget {
     final target = setting.occurrence(now);
     final dateText =
         '${target.year}년 ${target.month}월 ${target.day}일${setting.yearly ? ' · 매년' : ''}';
+    if (design == 'weeks') {
+      final weeks = days <= 0 ? 0 : (days + 6) ~/ 7;
+      return QuietCard(
+        label: setting.title,
+        value: days == 0
+            ? '오늘'
+            : days < 0
+                ? countdownText(days)
+                : '$weeks주 뒤',
+        detail: '${countdownText(days)} · $dateText',
+        icon: Icons.celebration_outlined,
+        onTap: save == null ? null : () => _edit(context),
+      );
+    }
     if (design == 'date') {
       return QuietCard(
         label: setting.title,
@@ -586,7 +759,11 @@ class _BreathingCardState extends State<BreathingCard>
   static (String, double, int) phaseAt(double t) {
     final seconds = t * 12;
     if (seconds < 4) {
-      return ('들이쉬기', Curves.easeInOut.transform(seconds / 4), 4 - seconds.floor());
+      return (
+        '들이쉬기',
+        Curves.easeInOut.transform(seconds / 4),
+        4 - seconds.floor()
+      );
     }
     if (seconds < 8) return ('멈추기', 1, 8 - seconds.floor());
     return (
@@ -612,45 +789,82 @@ class _BreathingCardState extends State<BreathingCard>
             final (label, scale, remain) =
                 running ? phaseAt(controller.value) : ('호흡', 0.0, 4);
             final shown = reduceMotion && running ? 0.5 : scale;
-            final size = 74 + 66 * shown;
-            return Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(
-                  width: 150,
-                  height: 150,
-                  child: Center(
-                    child: Container(
-                      width: size,
-                      height: size,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                            color: theme.colorScheme.primary
-                                .withAlpha(running ? 200 : 110),
-                            width: 1.5),
-                        color: theme.colorScheme.primary
-                            .withAlpha(10 + (26 * shown).round()),
+            return LayoutBuilder(builder: (context, c) {
+              final box = math.min(150.0,
+                  math.min(c.maxWidth, math.max(40.0, c.maxHeight - 34)));
+              final size = box * (0.5 + 0.44 * shown);
+              if (widget.design == 'bar') {
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: math.min(c.maxWidth, 260.0),
+                        height: 26,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.12 + 0.88 * shown,
+                            child: Container(
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primary
+                                    .withAlpha(running ? 220 : 120),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                      child: widget.design == 'count'
-                          ? Center(
-                              child: Text(running ? '$remain' : '4·4·4',
-                                  style: TextStyle(
-                                    fontFamily: 'DeskLight',
-                                    fontWeight: FontWeight.w300,
-                                    fontSize: 30,
-                                    color: theme.colorScheme.onSurface,
-                                  )))
-                          : null,
+                      const SizedBox(height: 10),
+                      Text(
+                        running ? '$label · $remain' : '눌러서 호흡 시작',
+                        style: theme.textTheme.labelMedium,
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox(
+                    width: box,
+                    height: box,
+                    child: Center(
+                      child: Container(
+                        width: size,
+                        height: size,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                              color: theme.colorScheme.primary
+                                  .withAlpha(running ? 200 : 110),
+                              width: 1.5),
+                          color: theme.colorScheme.primary
+                              .withAlpha(10 + (26 * shown).round()),
+                        ),
+                        child: widget.design == 'count'
+                            ? Center(
+                                child: Text(running ? '$remain' : '4·4·4',
+                                    style: TextStyle(
+                                      fontFamily: 'DeskLight',
+                                      fontWeight: FontWeight.w300,
+                                      fontSize: 30,
+                                      color: theme.colorScheme.onSurface,
+                                    )))
+                            : null,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  running ? label : '눌러서 호흡 시작',
-                  style: theme.textTheme.labelMedium,
-                ),
-              ]),
-            );
+                  const SizedBox(height: 10),
+                  Text(
+                    running ? label : '눌러서 호흡 시작',
+                    style: theme.textTheme.labelMedium,
+                  ),
+                ]),
+              );
+            });
           },
         ),
       ),

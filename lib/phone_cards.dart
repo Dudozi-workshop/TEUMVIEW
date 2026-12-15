@@ -28,11 +28,12 @@ class _AppIconState extends State<_AppIcon> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
-    future: icon,
-    builder: (_, snapshot) => snapshot.hasData
-        ? Image.memory(snapshot.data!, width: widget.size, height: widget.size)
-        : Icon(Icons.apps, size: widget.size * .9),
-  );
+        future: icon,
+        builder: (_, snapshot) => snapshot.hasData
+            ? Image.memory(snapshot.data!,
+                width: widget.size, height: widget.size)
+            : Icon(Icons.apps, size: widget.size * .9),
+      );
 }
 
 class ShortcutCard extends StatefulWidget {
@@ -183,8 +184,7 @@ class _ShortcutCardState extends State<ShortcutCard> {
     final theme = Theme.of(context);
     // Name only: a contact without a label still never falls back to
     // showing its number.
-    final label =
-        data['label'] ?? (widget.contact ? '연락처 지정' : '앱 지정');
+    final label = data['label'] ?? (widget.contact ? '연락처 지정' : '앱 지정');
     final name = _android ? '$label' : 'Android에서 사용 가능';
     final enabled = _android && !widget.editing;
     final design = widget.design ?? (widget.contact ? 'name' : 'icon');
@@ -214,7 +214,8 @@ class _ShortcutCardState extends State<ShortcutCard> {
 
     Widget face;
     if (widget.contact && design == 'initial') {
-      final initial = name.isEmpty ? '?' : String.fromCharCode(name.runes.first);
+      final initial =
+          name.isEmpty ? '?' : String.fromCharCode(name.runes.first);
       face = Row(mainAxisSize: MainAxisSize.min, children: [
         Container(
           width: 64,
@@ -236,7 +237,11 @@ class _ShortcutCardState extends State<ShortcutCard> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [thinName(30), const SizedBox(height: 4), caption(actionHint)],
+            children: [
+              thinName(30),
+              const SizedBox(height: 4),
+              caption(actionHint)
+            ],
           ),
         ),
       ]);
@@ -341,9 +346,15 @@ class NotificationCard extends StatefulWidget {
   const NotificationCard({
     super.key,
     required this.active,
-    required this.preview,
+    this.preview = false,
+    this.design,
   });
   final bool active, preview;
+
+  /// 'icons' | 'preview' | 'count'; falls back to [preview] for
+  /// older call sites.
+  final String? design;
+  String get effectiveDesign => design ?? (preview ? 'preview' : 'icons');
   @override
   State<NotificationCard> createState() => _NotificationCardState();
 }
@@ -376,7 +387,8 @@ class _NotificationCardState extends State<NotificationCard>
   @override
   void didUpdateWidget(NotificationCard old) {
     super.didUpdateWidget(old);
-    if (old.active != widget.active || old.preview != widget.preview) restart();
+    if (old.active != widget.active ||
+        old.effectiveDesign != widget.effectiveDesign) restart();
   }
 
   @override
@@ -405,9 +417,8 @@ class _NotificationCardState extends State<NotificationCard>
   Future<void> refresh(int epoch) async {
     Map data;
     try {
-      data =
-          await phoneChannel.invokeMapMethod('alerts', {
-            'preview': widget.preview,
+      data = await phoneChannel.invokeMapMethod('alerts', {
+            'preview': widget.effectiveDesign == 'preview',
           }) ??
           {};
     } on PlatformException catch (e) {
@@ -459,14 +470,14 @@ class _NotificationCardState extends State<NotificationCard>
       final text = !_android
           ? 'Android에서 사용 가능'
           : !widget.active
-          ? '알림 모음'
-          : switch (status) {
-              'ready' => '알림 없음',
-              'locked' => '잠금 중',
-              'unavailable' => '알림 확인 불가',
-              'permission' => '알림 접근 설정',
-              _ => '알림 확인 중',
-            };
+              ? '알림 모음'
+              : switch (status) {
+                  'ready' => '알림 없음',
+                  'locked' => '잠금 중',
+                  'unavailable' => '알림 확인 불가',
+                  'permission' => '알림 접근 설정',
+                  _ => '알림 확인 중',
+                };
       return Center(
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -508,7 +519,7 @@ class _NotificationCardState extends State<NotificationCard>
         ),
       ]),
     );
-    if (widget.preview)
+    if (widget.effectiveDesign == 'preview')
       return ListView(
         padding: EdgeInsets.zero,
         children: [
@@ -535,6 +546,50 @@ class _NotificationCardState extends State<NotificationCard>
     final apps = {
       for (final row in rows) row['app'] as String: row['label'] as String,
     };
+    if (widget.effectiveDesign == 'count') {
+      final theme = Theme.of(context);
+      return LayoutBuilder(builder: (context, c) {
+        final compact = c.maxHeight < 92;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (!compact) header,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('${rows.length}',
+                    style: TextStyle(
+                      fontFamily: 'DeskLight',
+                      fontWeight: FontWeight.w300,
+                      fontSize: 72,
+                      height: 1.05,
+                      color: theme.colorScheme.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    )),
+                const SizedBox(width: 10),
+                Text('개 알림', style: theme.textTheme.bodyMedium),
+              ]),
+            ),
+            if (!compact) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final e in apps.entries)
+                    Tooltip(
+                      message: e.value,
+                      child: Semantics(label: e.value, child: _AppIcon(e.key)),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        );
+      });
+    }
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -543,12 +598,12 @@ class _NotificationCardState extends State<NotificationCard>
           Wrap(
             spacing: 8,
             runSpacing: 8,
-        children: [
-            for (final e in apps.entries)
-              Tooltip(
-                message: e.value,
-                child: Semantics(label: e.value, child: _AppIcon(e.key)),
-              ),
+            children: [
+              for (final e in apps.entries)
+                Tooltip(
+                  message: e.value,
+                  child: Semantics(label: e.value, child: _AppIcon(e.key)),
+                ),
             ],
           ),
         ],

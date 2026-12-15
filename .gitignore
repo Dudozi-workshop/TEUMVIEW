@@ -1,0 +1,17 @@
+# Generated / build output
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+/android/
+*.iml
+.idea/
+.packages
+pubspec.lock
+
+# Signing & secrets — never commit
+*.jks
+*.keystore
+key.properties
+local.properties
+.env
+.env.*
