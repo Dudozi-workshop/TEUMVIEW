@@ -120,6 +120,12 @@ void main() {
         isFalse);
     expect(privateCardKinds,
         containsAll(['agenda', 'tasks', 'memo', 'photo', 'dday']));
+    // Seasonal countdown faces are public calendar dates.
+    expect(isPrivateCard('countdown', 'christmas'), isFalse);
+    expect(isPrivateCard('countdown', 'yearEnd'), isFalse);
+    expect(isPrivateCard('countdown', 'dday'), isTrue);
+    expect(isPrivateCard('countdown', null), isTrue);
+    expect(isPrivateCard('sun', 'sunset'), isFalse);
   });
 
   test('execution toggles survive backup export/restore', () async {

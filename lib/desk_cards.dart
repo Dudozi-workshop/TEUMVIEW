@@ -76,13 +76,19 @@ const deskDesigns = {
   'date': {'standard': '기본', 'big': '큰 날짜', 'line': '한 줄'},
   'dday': {'standard': '기본', 'big': '큰 숫자', 'line': '한 줄'},
   'alarm': {'time': '알람 시각', 'remain': '남은 시간', 'line': '한 줄'},
-  'sun': {'both': '일출·일몰', 'next': '다음 해', 'arc': '낮의 궤적'},
+  'sun': {'both': '일출·일몰', 'next': '다음 해', 'arc': '낮의 궤적', 'sunset': '오늘 일몰'},
   'steps': {'count': '걸음수', 'ring': '원형 게이지', 'remain': '남은 걸음'},
   'focusStats': {'today': '오늘 집중', 'week': '이번 주 집중', 'bars': '요일 막대'},
   'quote': {'line': '왼쪽 정렬', 'center': '가운데 정렬', 'dated': '날짜와 함께'},
   'moon': {'phase': '달 모양', 'age': '월령', 'week': '일주일 달'},
   'air': {'grade': '등급', 'values': '수치', 'bar': '등급 막대'},
-  'countdown': {'dday': '디데이', 'date': '날짜', 'weeks': '주 단위'},
+  'countdown': {
+    'dday': '디데이',
+    'date': '날짜',
+    'weeks': '주 단위',
+    'christmas': '크리스마스',
+    'yearEnd': '연말 카운트'
+  },
   'breathing': {'circle': '원', 'count': '숫자', 'bar': '가로 막대'},
   'ambientSound': {'rain': '빗소리', 'ocean': '파도', 'wind': '바람'},
   'worldClock': {'city': '한 도시 크게', 'seoul': '서울과 비교', 'arc': '낮·밤 아크'},
@@ -185,6 +191,21 @@ class DeskStyle {
       return initial;
     }
   }
+}
+
+/// Paints a user-chosen card surface. The default face stays
+/// background-free (whitespace and hairlines only); a custom color
+/// chosen in the style sheet must show on the real screen too,
+/// not only in the sheet preview.
+Widget deskSurface(DeskStyle? style, Brightness brightness, Widget child) {
+  if (style == null || style.isDefaultSurface) return child;
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      color: style.surfaceOn(brightness),
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Padding(padding: const EdgeInsets.all(16), child: child),
+  );
 }
 
 const _days = ['일', '월', '화', '수', '목', '금', '토'];

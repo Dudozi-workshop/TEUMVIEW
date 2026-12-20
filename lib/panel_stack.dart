@@ -117,9 +117,11 @@ class PanelStacks {
   static int _rotate(int seconds) =>
       rotateOptions.contains(seconds) ? seconds : 0;
 
+  /// Adding shows the new card in the preview right away, so the
+  /// editor never looks unchanged after an add.
   PanelStacks addCard(int panel, PanelCard card) => panel == 0
-      ? copyWith(first: [...first, card])
-      : copyWith(second: [...second, card]);
+      ? copyWith(first: [...first, card], firstIndex: first.length)
+      : copyWith(second: [...second, card], secondIndex: second.length);
 
   PanelStacks setCardSize(int panel, int at, int size) {
     final cards = [...stack(panel)];
@@ -131,6 +133,19 @@ class PanelStacks {
   PanelStacks removeCard(int panel, int at) {
     final cards = [...stack(panel)]..removeAt(at);
     return panel == 0 ? copyWith(first: cards) : copyWith(second: cards);
+  }
+
+  /// Reinserts a removed card (delete undo) at its old position and
+  /// shows it, so the editor preview confirms the restore. A card
+  /// whose id is already present is left alone.
+  PanelStacks insertCard(int panel, int at, PanelCard card) {
+    if ([...first, ...second].any((c) => c.id == card.id)) return this;
+    final cards = [...stack(panel)];
+    final index = at.clamp(0, cards.length);
+    cards.insert(index, card);
+    return panel == 0
+        ? copyWith(first: cards, firstIndex: index)
+        : copyWith(second: cards, secondIndex: index);
   }
 
   /// Moves a card within its stack ([delta] -1/+1) or to the other
@@ -545,7 +560,7 @@ class _PanelStackViewState extends State<PanelStackView> {
 /// settings, and removed with their × icon; + adds a card. No
 /// up/down/move buttons. Hairlines and spacing only, matching the
 /// confirmed design.
-class PanelStackEditor extends StatelessWidget {
+class PanelStackEditor extends StatefulWidget {
   const PanelStackEditor({
     super.key,
     required this.stacks,
@@ -573,7 +588,37 @@ class PanelStackEditor extends StatelessWidget {
   final Future<PanelCard?> Function(int panel) onAdd;
 
   @override
+  State<PanelStackEditor> createState() => _PanelStackEditorState();
+}
+
+class _PanelStackEditorState extends State<PanelStackEditor> {
+  /// Deletes a card and offers undo in a snackbar, editor-only: the
+  /// normal screen keeps no edit chrome. Undo reinserts into the
+  /// *current* stacks (read through [widget] at tap time), so edits
+  /// made after the delete are not rolled back with it.
+  void _deleteCard(int panel, int index, PanelCard card) {
+    final messenger = ScaffoldMessenger.of(context);
+    widget.onChanged(widget.stacks.removeCard(panel, index));
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content: Text('${widget.labels[card.kind] ?? card.kind} 카드를 삭제했어요'),
+      action: SnackBarAction(
+        label: '되돌리기',
+        onPressed: () =>
+            widget.onChanged(widget.stacks.insertCard(panel, index, card)),
+      ),
+    ));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final stacks = widget.stacks;
+    final labels = widget.labels;
+    final onChanged = widget.onChanged;
+    final onAdd = widget.onAdd;
+    final onCardTap = widget.onCardTap;
+    final selectedId = widget.selectedId;
+    final previewBuilder = widget.previewBuilder;
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final accent = theme.colorScheme.primary;
@@ -593,7 +638,12 @@ class PanelStackEditor extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: onCardTap == null ? null : () => onCardTap!(card),
+            onTap: () {
+              // Preview follows the tapped chip before the design
+              // sheet opens, so both show the same card.
+              onChanged(stacks.withIndex(panel, i));
+              onCardTap?.call(card);
+            },
             child: Padding(
               padding: const EdgeInsets.fromLTRB(10, 2, 2, 2),
               child: Row(children: [
@@ -635,7 +685,7 @@ class PanelStackEditor extends StatelessWidget {
                       const BoxConstraints(minWidth: 36, minHeight: 36),
                   padding: EdgeInsets.zero,
                   icon: Icon(Icons.close, size: 16, color: muted),
-                  onPressed: () => onChanged(stacks.removeCard(panel, i)),
+                  onPressed: () => _deleteCard(panel, i, card),
                 ),
               ]),
             ),

@@ -1,4 +1,4 @@
-# 틈뷰 제품화 준비 상태 (2026-12-13)
+# 틈뷰 제품화 준비 상태 (2026-12-20 갱신)
 
 버전: 1.0.0+2010 (pubspec.yaml). 패키지: com.dudozi.teumview.
 완전 무료, 광고·인앱 결제 없음.
@@ -10,8 +10,11 @@
   CI·로컬에서 생성한다. 따라서 서명 설정도 스캐폴드 생성 후 주입해야 한다.
 - 출시 전 필요한 작업:
   1. 업로드 키스토어 생성 (로컬 또는 CI 시크릿 보관, 저장소 커밋 금지).
-  2. bootstrap 이후 key.properties와 signingConfigs를 주입하는 절차 확정
-     (CI 시크릿에서 복원하는 방식 권장).
+  2. ~~bootstrap 이후 key.properties와 signingConfigs를 주입하는 절차 확정~~
+     완료(2026-12-20): bootstrap이 android/key.properties가 있을 때만
+     release signingConfig를 주입한다. 없을 때는 debug 서명 유지.
+     key.properties는 .gitignore 대상이며 CI 시크릿에서 복원한다.
+     형식: storePassword/keyPassword/keyAlias/storeFile 네 줄.
   3. Play App Signing 등록, 업로드 키와 앱 서명 키 SHA-1을 Google Cloud
      OAuth Android 클라이언트에 등록 (디버그 SHA-1과 별도).
   4. `flutter build appbundle --release`로 AAB 빌드, targetSdk가 Play

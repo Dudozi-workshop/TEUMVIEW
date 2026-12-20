@@ -12,6 +12,8 @@ import io.flutter.embedding.engine.dart.DartExecutor
 
 class PanelDreamService : DreamService() {
     private var calendars: DeviceCalendars? = null
+    private var music: MusicControls? = null
+    private var phone: PhoneCards? = null
     private var steps: StepCounter? = null
     private var ambient: AmbientSound? = null
     private var engine: FlutterEngine? = null
@@ -47,6 +49,11 @@ class PanelDreamService : DreamService() {
         val renderer = FlutterEngine(this)
         engine = renderer
         calendars = DeviceCalendars(this, renderer)
+        // Music/notification cards poll these channels on the standby
+        // surface too; without binding they froze on their empty
+        // state. Lock masking stays in the channel handlers.
+        music = MusicControls(this, renderer)
+        phone = PhoneCards(this, renderer)
         steps = StepCounter(this, renderer)
         bindAlarmChannel(renderer, this)
         ambient = AmbientSound(renderer)
@@ -78,6 +85,10 @@ class PanelDreamService : DreamService() {
         view = null
         calendars?.close()
         calendars = null
+        music?.close()
+        music = null
+        phone?.close()
+        phone = null
         steps?.close()
         steps = null
         ambient?.close()

@@ -56,6 +56,7 @@ class DashboardContent extends StatefulWidget {
       required this.prefs,
       required this.now,
       required this.editing,
+      this.standby = false,
       this.deskStyle,
       this.deskInk});
   final DeskStyle? deskStyle;
@@ -64,11 +65,20 @@ class DashboardContent extends StatefulWidget {
   final SharedPreferences prefs;
   final DateTime now;
   final bool editing;
+
+  /// Standby/dream surface: interactions stay off exactly as while
+  /// editing (the surface is IgnorePointer), but live-data cards
+  /// (music, notifications) keep polling their channels so the
+  /// standby panel shows real data instead of a frozen empty state.
+  /// Lock masking is decided by the caller (PanelDisplay) and the
+  /// native channel gates, not here.
+  final bool standby;
   @override
   State<DashboardContent> createState() => _ContentState();
 }
 
 class _ContentState extends State<DashboardContent> {
+  bool get liveData => !widget.editing || widget.standby;
   String get storageKey => 'content_${widget.tile.id}';
   String get saved => widget.prefs.getString(storageKey) ?? '';
   int? level;
@@ -927,10 +937,10 @@ class _ContentState extends State<DashboardContent> {
             editing: widget.editing);
       case 'notifications':
         return NotificationCard(
-            active: !widget.editing, design: style?.design ?? 'icons');
+            active: liveData, design: style?.design ?? 'icons');
       case 'music':
         return MusicCard(
-            active: !widget.editing, design: style?.design ?? 'minimal');
+            active: liveData, design: style?.design ?? 'minimal');
       case 'alarm':
         return AlarmCard(
             raw: saved,

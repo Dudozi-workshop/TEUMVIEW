@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'calendar_widgets.dart';
+import 'layout.dart';
+import 'panel_stack.dart';
 import 'google_calendar_service.dart';
 import 'skin.dart';
 
@@ -28,6 +30,7 @@ class OnboardingPage extends StatefulWidget {
     required this.initialAccent,
     required this.initialMode,
     required this.initialAwake,
+    this.initialDock = 'landscape',
     this.onAccentChanged,
     this.onModeChanged,
     this.onFinished,
@@ -38,6 +41,11 @@ class OnboardingPage extends StatefulWidget {
   final AccentTheme initialAccent;
   final SkinMode initialMode;
   final bool initialAwake;
+
+  /// Current dock choice ('landscape' | 'portrait' | 'auto') so
+  /// reopening onboarding preselects it instead of silently
+  /// resetting a portrait dock to landscape on finish.
+  final String initialDock;
 
   /// Fixed clock for tests/previews; null uses the real current time.
   /// Without this the preview text (and its layout) depends on the
@@ -60,7 +68,7 @@ class OnboardingPage extends StatefulWidget {
 class _OnboardingPageState extends State<OnboardingPage> {
   int step = 0; // 0..3 steps, 4 completion
   String template = 'daily';
-  String dock = 'landscape';
+  late String dock = widget.initialDock == 'portrait' ? 'portrait' : 'landscape';
   late bool awake = widget.initialAwake;
   late AccentTheme accent = widget.initialAccent;
   late SkinMode mode = widget.initialMode;
@@ -108,25 +116,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   // ---- live preview -------------------------------------------------------
 
-  Widget _previewCard(SkinStyle style, {required Widget child}) {
-    final dark = style.brightness == Brightness.dark;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-      // 2026-12-13: no card backgrounds, spacing and hairlines only.
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(
-            color: (dark ? Colors.white : const Color(0xff14181f))
-                .withValues(alpha: dark ? .12 : .10),
-          ),
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      child: child,
-    );
-  }
-
   Color _ink(SkinStyle style) =>
       style.brightness == Brightness.dark ? Colors.white : const Color(0xff14181f);
   Color _muted(SkinStyle style) => _ink(style).withValues(alpha: .55);
@@ -164,154 +153,137 @@ class _OnboardingPageState extends State<OnboardingPage> {
         ),
       );
 
-  Widget _agendaLine(SkinStyle style) => Row(children: [
-        Container(
-          width: 3,
-          height: 26,
-          decoration: BoxDecoration(color: accent.color, borderRadius: BorderRadius.circular(2)),
-        ),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            _smallLabel(style, '다음 일정', point: true),
-            Text(
-              calendarConnected ? '연결된 일정이 여기에 표시돼요' : '일정 · 연결하기',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: _ink(style)),
-            ),
-          ]),
-        ),
-      ]);
+  /// Visible first-screen cards for the chosen template, derived
+  /// from the same seed board and stack derivation the first run
+  /// actually shows (daily: clock | agenda, work: agenda | tasks;
+  /// weather/timer/memo sit behind a swipe). Deriving instead of
+  /// hand-drawing keeps the preview from drifting from the real
+  /// first screen when a preset changes.
+  PanelStacks get _seedStacks => PanelStacks.fromBoard(
+        Board.preset(true, template == 'work' ? 'planner' : 'deskStart'),
+        wide: true,
+      );
 
-  Widget _dailyPreview(SkinStyle style, bool wide) {
-    final battery = batteryLevel == null ? '배터리 확인 중' : '배터리 $batteryLevel%';
-    final clockBlock = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: _clockText(style, wide ? 64 : 58)),
-        const SizedBox(height: 3),
-        _smallLabel(style, '$dateLabel · $battery'),
-      ],
-    );
-    final side = Column(children: [
-      Expanded(child: _previewCard(style, child: Align(alignment: Alignment.centerLeft, child: _agendaLine(style)))),
-      const SizedBox(height: 8),
-      Expanded(
-        child: Row(children: [
-          Expanded(
-            child: _previewCard(
-              style,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(Icons.cloud_outlined, size: 15, color: accent.color),
-                const SizedBox(height: 3),
-                _smallLabel(style, '날씨 · 위치 설정'),
-              ]),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _previewCard(
-              style,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                _smallLabel(style, '집중 타이머', point: true),
-                Text('25:00', maxLines: 1, softWrap: false,
-                    style: TextStyle(
-                        fontSize: 19, height: 1.05, fontFamily: 'DeskLight', fontWeight: FontWeight.w300, color: _ink(style))),
-              ]),
-            ),
-          ),
-        ]),
-      ),
-    ]);
-    if (wide) {
-      return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(flex: 11, child: Padding(padding: const EdgeInsets.only(left: 4), child: clockBlock)),
-        const SizedBox(width: 12),
-        Expanded(flex: 10, child: side),
-      ]);
-    }
-    return Column(children: [
-      Align(alignment: Alignment.centerLeft, child: clockBlock),
-      const SizedBox(height: 12),
-      Expanded(child: side),
-    ]);
+  static const _kindLabels = {'clock': '시계', 'agenda': '일정', 'tasks': '할 일'};
+
+  String get _firstScreenLabel {
+    final stacks = _seedStacks;
+    String label(List<PanelCard> cards, int index) =>
+        _kindLabels[cards[index].kind] ?? cards[index].kind;
+    return '${label(stacks.first, stacks.firstIndex)} · '
+        '${label(stacks.second, stacks.secondIndex)}';
   }
 
-  Widget _workPreview(SkinStyle style, bool wide) {
-    final agenda = _previewCard(
-      style,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-        _smallLabel(style, '다음 일정', point: true),
-        const SizedBox(height: 4),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            calendarConnected ? '연결된 일정' : '일정 · 연결하기',
-            style: TextStyle(fontSize: 22, height: 1.08, fontWeight: FontWeight.w300, color: _ink(style)),
+  /// Miniature of one visible card, in the same grammar as its real
+  /// face: thin numerals, hairlines, the point color in one place.
+  Widget _miniCard(SkinStyle style, String kind, bool wide) {
+    switch (kind) {
+      case 'clock':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: _clockText(style, wide ? 58 : 54),
+            ),
+            const SizedBox(height: 4),
+            _smallLabel(style, dateLabel),
+          ],
+        );
+      case 'agenda':
+        return Row(children: [
+          Container(
+            width: 3,
+            height: 34,
+            decoration: BoxDecoration(
+                color: accent.color, borderRadius: BorderRadius.circular(2)),
           ),
-        ),
-        const SizedBox(height: 2),
-        _smallLabel(style, '$dateLabel · ${batteryLevel == null ? '배터리 확인 중' : '배터리 $batteryLevel%'}'),
-      ]),
-    );
-    final memo = _previewCard(
-      style,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-        _smallLabel(style, '메모', point: true),
-        const SizedBox(height: 1),
-        Text('메모 없음', maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: _muted(style))),
-      ]),
-    );
-    final tasks = _previewCard(
-      style,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _smallLabel(style, '할 일 0/0', point: true),
-        const SizedBox(height: 7),
-        Row(children: [
-          Icon(Icons.check_box_outline_blank, size: 16, color: _muted(style)),
-          const SizedBox(width: 7),
-          Expanded(child: Text('할 일 없음', maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: _muted(style)))),
-        ]),
-        const SizedBox(height: 14),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(2),
-          child: LinearProgressIndicator(
-            value: 0,
-            minHeight: 3,
-            color: accent.color,
-            backgroundColor: _ink(style).withValues(alpha: .14),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _smallLabel(style, '다음 일정', point: true),
+                const SizedBox(height: 2),
+                Text(
+                  calendarConnected ? '연결된 일정이 여기에 표시돼요' : '캘린더 연결',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: _ink(style)),
+                ),
+              ],
+            ),
           ),
-        ),
-      ]),
-    );
+        ]);
+      case 'tasks':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _smallLabel(style, '할 일 0/0', point: true),
+            const SizedBox(height: 8),
+            Row(children: [
+              Icon(Icons.check_box_outline_blank, size: 16, color: _muted(style)),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text('할 일 없음',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5, color: _muted(style))),
+              ),
+            ]),
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: 0,
+                minHeight: 3,
+                color: accent.color,
+                backgroundColor: _ink(style).withValues(alpha: .14),
+              ),
+            ),
+          ],
+        );
+      default:
+        return Center(child: _smallLabel(style, _kindLabels[kind] ?? kind));
+    }
+  }
+
+  /// The two panels exactly as the first screen shows them: one
+  /// visible card per panel, a hairline between, nothing else.
+  /// Landscape splits left/right, portrait top/bottom, matching
+  /// PanelStackView.
+  Widget _panelsPreview(SkinStyle style, bool wide) {
+    final stacks = _seedStacks;
+    final hairline = _ink(style).withValues(alpha: .12);
+    Widget panel(List<PanelCard> cards, int index) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: _miniCard(style, cards[index].kind, wide),
+        );
     if (wide) {
       return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(
-          flex: 12,
-          child: Column(children: [
-            Expanded(flex: 3, child: agenda),
-            const SizedBox(height: 8),
-            Expanded(flex: 2, child: memo),
-          ]),
-        ),
-        const SizedBox(width: 8),
-        Expanded(flex: 9, child: tasks),
+        Expanded(child: panel(stacks.first, stacks.firstIndex)),
+        VerticalDivider(width: 1, thickness: 1, color: hairline),
+        Expanded(child: panel(stacks.second, stacks.secondIndex)),
       ]);
     }
     return Column(children: [
-      Expanded(flex: 4, child: agenda),
-      const SizedBox(height: 8),
-      Expanded(flex: 3, child: memo),
-      const SizedBox(height: 8),
-      Expanded(flex: 4, child: tasks),
+      Expanded(child: panel(stacks.first, stacks.firstIndex)),
+      Divider(height: 1, thickness: 1, color: hairline),
+      Expanded(child: panel(stacks.second, stacks.secondIndex)),
     ]);
   }
 
   /// The miniature panel. Rebuilds on every choice; colors animate,
-  /// layout switches between the daily Desk and work Planner arrangements
+  /// layout switches between the daily Desk and work Planner first screens
   /// and between landscape/portrait proportions.
   Widget _preview(BuildContext context, {required bool completion}) {
     final style = styleFor(context);
@@ -321,7 +293,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         : mode.label;
     final semantics = '미리보기: ${template == 'daily' ? '일상' : '작업'} 템플릿, '
         '${wide ? '가로' : '세로'} 거치, ${accent.label} 포인트, $resolvedMode 모드, '
-        '화면 켜두기 ${awake ? '켜짐' : '꺼짐'}, 캘린더 ${calendarConnected ? '연결됨' : '연결 안 됨'}';
+        '화면 켜두기 ${awake ? '켜짐' : '꺼짐'}, 캘린더 ${calendarConnected ? '연결됨' : '연결 안 됨'}, 첫 화면 $_firstScreenLabel';
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -405,7 +377,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 ),
                 child: KeyedSubtree(
                   key: ValueKey('$template-$dock'),
-                  child: template == 'daily' ? _dailyPreview(style, wide) : _workPreview(style, wide),
+                  child: _panelsPreview(style, wide),
                 ),
               ),
             ),
@@ -467,7 +439,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Widget _heading(String title, String subtitle) {
-    final theme = Theme.of(context);
+    // The chosen mode/accent, not the ancestor theme: this page
+    // re-themes itself live (AnimatedTheme below), and headings read
+    // through the ancestor would keep the old mode's ink on the new
+    // background after a mode switch.
+    final theme = styleFor(context).theme();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title,
           style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w300, letterSpacing: -.6)),
@@ -478,7 +454,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   List<Widget> _stepBody() {
-    final theme = Theme.of(context);
+    final theme = styleFor(context).theme();
     switch (step) {
       case 0:
         return [
@@ -491,7 +467,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         ];
       case 1:
         return [
-          _heading('옆으로 눕혀 거치하세요', '거치해두면 시계로 쓰기 좋아요. 화면 켜두기는 마지막 단계에서 고를 수 있어요. 나중에 바꿀 수 있어요.'),
+          _heading('옆으로 눕혀 거치하세요', '고른 방향으로 화면이 고정돼요. 거치해두면 시계로 쓰기 좋아요. 화면 켜두기는 마지막 단계에서 고를 수 있고, 거치 방향은 설정에서 언제든 바꿀 수 있어요.'),
           _choice('가로 거치', '기본 배치', Icons.stay_current_landscape, dock == 'landscape',
               () => setState(() => dock = 'landscape')),
           _choice('세로 거치', '좁은 자리용 배치', Icons.stay_current_portrait, dock == 'portrait',
@@ -557,7 +533,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         ];
       default:
         return [
-          _heading('준비됐어요', '고른 그대로 시작해요. 옆으로 넘기면 Planner와 Focus가 나와요.'),
+          _heading('준비됐어요', '고른 그대로 시작해요. 옆으로 넘기면 Planner와 Focus, 위아래로 쓸면 카드가 바뀌어요. 화면을 꾹 누르면 패널 구성과 설정(충전 자동 표시 포함)을 바꿀 수 있어요.'),
         ];
     }
   }

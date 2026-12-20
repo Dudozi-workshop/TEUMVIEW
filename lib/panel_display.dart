@@ -161,17 +161,18 @@ class _PanelDisplayState extends State<PanelDisplay> {
                                 : Brightness.light);
                     return Theme(
                       data: theme,
-                      child: redact && privateCardKinds.contains(card.kind)
+                      child: redact && isPrivateCard(card.kind, style?.design)
                           ? const Center(child: Icon(Icons.lock_outline, semanticLabel: '잠금 중 숨김'))
-                          : DashboardContent(
+                          : deskSurface(style, theme.brightness, DashboardContent(
                               key: ValueKey(card.id),
                               tile: Tile(card.id, card.kind, 0, 0, 1, 1),
                               prefs: store.prefs,
                               now: now,
                               editing: true,
+                              standby: widget.standby,
                               deskStyle: style,
                               deskInk: ink,
-                            ),
+                            )),
                     );
                   },
                 ),
@@ -238,7 +239,7 @@ class _StandbySettingsState extends State<StandbySettings> {
             title: Text('충전 자동 표시',
                 style: TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(
-                'Android 화면 보호기로 설정하면 충전 중 유휴 상태일 때 자동으로 떠요. 앱이 강제로 실행되지는 않아요.'),
+                '아래 대기 패널을 켜고, Android 화면 보호기로 틈뷰를 선택하면 충전 중 유휴 상태일 때 자동으로 떠요. 둘 중 하나라도 없으면 뜨지 않아요.'),
           ),
           SwitchListTile(
             title: const Text('충전 시작 시 자동 표시'),
@@ -249,7 +250,7 @@ class _StandbySettingsState extends State<StandbySettings> {
           ),
           SwitchListTile(
             title: const Text('충전 해제 시 자동 종료'),
-            subtitle: const Text('기본 켜짐 · 충전기를 뽑으면 대기 화면이 닫혀요'),
+            subtitle: const Text('기본 켜짐 · 끄면 충전기를 뽑아도 대기 화면이 남아요'),
             value: execution.chargeAutoExit,
             onChanged: (v) =>
                 saveExecution(ExecutionSettings.chargeAutoExitKey, v),
@@ -300,7 +301,7 @@ class _StandbySettingsState extends State<StandbySettings> {
             ),
             SwitchListTile(
               title: const Text('잠금 화면에 개인 내용 표시'),
-              subtitle: const Text('일정·할 일·메모·사진·디데이'),
+              subtitle: const Text('일정·할 일·메모·사진·음악·알림·연락처 등 개인 카드 전부'),
               value: p.getBool('standby_private') ?? false,
               onChanged: (v) async {
                 await p.setBool('standby_private', v);

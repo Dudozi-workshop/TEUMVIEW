@@ -24,6 +24,7 @@ void main() {
       second: [PanelCard('c', 'agenda')],
     );
     stacks = stacks.addCard(1, const PanelCard('d', 'weather'));
+    expect(stacks.secondIndex, 1); // preview shows the added card
     stacks = stacks.moveCard(0, 1, -1);
     expect(stacks.first.map((c) => c.id), ['b', 'a']);
     stacks = stacks.moveCard(0, 0, 0, toOtherPanel: true);

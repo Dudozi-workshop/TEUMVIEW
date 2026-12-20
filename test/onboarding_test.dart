@@ -49,7 +49,7 @@ void main() {
     await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
     expect(find.text('준비됐어요'), findsOneWidget);
-    expect(find.text('일정 · 연결하기'), findsOneWidget);
+    expect(find.text('캘린더 연결'), findsOneWidget);
     await tester.tap(find.text('시작하기'));
     await tester.pumpAndSettle();
     expect(result?.template, 'daily');
@@ -106,6 +106,11 @@ void main() {
     expect(previewLabel(), contains('앰버 포인트'));
     expect(previewLabel(), contains('다크 모드'));
     expect(previewBackground(), Colors.black);
+    // Preview composition is the real first screen: clock | agenda.
+    // Weather/timer sit behind a swipe and are not shown.
+    expect(previewLabel(), contains('첫 화면 시계 · 일정'));
+    expect(find.text('날씨 · 위치 설정'), findsNothing);
+    expect(find.text('집중 타이머'), findsNothing);
     final landscapeSize = tester.getSize(preview());
 
     // Template choice swaps the preview arrangement right away.
@@ -113,6 +118,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(previewLabel(), contains('작업 템플릿'));
     expect(find.text('PLANNER'), findsOneWidget);
+    // Work first screen: agenda | tasks; memo is behind a swipe.
+    expect(previewLabel(), contains('첫 화면 일정 · 할 일'));
+    expect(find.text('메모 없음'), findsNothing);
+    expect(find.text('할 일 없음'), findsOneWidget);
 
     // Dock choice changes the preview proportions.
     await tester.tap(find.text('다음'));
@@ -128,7 +137,7 @@ void main() {
     await tester.tap(find.text('다음'));
     await tester.pumpAndSettle();
     expect(previewLabel(), contains('캘린더 연결 안 됨'));
-    expect(find.text('일정 · 연결하기'), findsOneWidget);
+    expect(find.text('캘린더 연결'), findsOneWidget);
     await tester.tap(find.text('건너뛰기'));
     await tester.pumpAndSettle();
 

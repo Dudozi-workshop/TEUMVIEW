@@ -604,6 +604,24 @@ String countdownText(int days) => days == 0
         ? 'D-$days'
         : 'D+${-days}';
 
+/// Winter seasonal expressions (2026-12-20): fixed calendar counts
+/// that need no user setting. Thin numerals, one accent dot (via
+/// [QuietCard]), no icon or card background of their own.
+DateTime christmasFrom(DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final thisYear = DateTime(now.year, 12, 25);
+  return thisYear.isBefore(today) ? DateTime(now.year + 1, 12, 25) : thisYear;
+}
+
+/// Days until Dec 31 of [now]'s year (Dec 20 -> 11, Dec 31 -> 0).
+int yearEndDays(DateTime now) => DateTime.utc(now.year, 12, 31)
+    .difference(DateTime.utc(now.year, now.month, now.day))
+    .inDays;
+
+String _weekdayKo(DateTime date) =>
+    const ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'][
+        date.weekday - 1];
+
 class CountdownCard extends StatelessWidget {
   const CountdownCard({
     super.key,
@@ -669,6 +687,28 @@ class CountdownCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Seasonal faces ignore the saved event: the date is the calendar.
+    if (design == 'christmas') {
+      final target = christmasFrom(now);
+      final days = DateTime.utc(target.year, 12, 25)
+          .difference(DateTime.utc(now.year, now.month, now.day))
+          .inDays;
+      return QuietCard(
+        label: '크리스마스',
+        value: countdownText(days),
+        detail: '12월 25일 ${_weekdayKo(target)}',
+      );
+    }
+    if (design == 'yearEnd') {
+      final days = yearEndDays(now);
+      return QuietCard(
+        label: '연말',
+        value: '$days',
+        detail: days == 0
+            ? '${now.year}년의 마지막 날'
+            : '${now.year}년이 끝나기까지 $days일',
+      );
+    }
     final setting = CountdownSetting.parse(raw);
     if (setting == null) {
       return QuietCard(

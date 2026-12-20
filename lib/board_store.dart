@@ -190,6 +190,7 @@ class BoardStore {
       final v=e.value;
       if(e.key=='dashboard_ids'){if(v is! List || v.isEmpty || v.any((x)=>x is! String || x.isEmpty) || v.toSet().length!=v.length) throw const FormatException('Invalid dashboards');}
       else if(e.key=='standby_idle' && !['0','1','5','15'].contains(v)){throw const FormatException('Invalid standby delay');}
+      else if(e.key=='dock_orientation' && !['auto','landscape','portrait'].contains(v)){throw const FormatException('Invalid dock orientation');}
       else if(e.key=='brightness'){if(v is! num || v<0.05 || v>1) throw const FormatException('Invalid brightness');}
       else if(e.key=='photo_dim'){if(v is! num || v<0 || v>0.85) throw const FormatException('Invalid photo dim');}
       else if(['night','awake','burnin','low_power','standby_enabled','standby_private','charge_auto_show','charge_auto_exit','always_on_mode'].contains(e.key)){if(v is! bool) throw const FormatException('Invalid flag');}

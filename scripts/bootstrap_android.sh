@@ -19,6 +19,10 @@ if 'android.permission.BLUETOOTH_CONNECT' not in s:
 if 'android.permission.READ_CALENDAR' not in s:
     s=s.replace('<application','<uses-permission android:name="android.permission.READ_CALENDAR" />\n    <application',1)
 s=s.replace('android:label="teumview"', 'android:label="틈뷰"')
+# Personal data (memo, contacts, calendar cache) must not ride
+# Android auto backup; the privacy policy promises on-device only.
+if 'android:allowBackup' not in s:
+    s=s.replace('<application', '<application android:allowBackup="false"', 1)
 if '.PanelDreamService' not in s:
     service = """        <service
             android:name=".PanelDreamService"
@@ -52,6 +56,44 @@ if launcher_query not in s:
     else:
         s=s.replace('<application', '<queries>'+launcher_query+'</queries>\n    <application',1)
 p.write_text(s)
+
+# Release signing: only when android/key.properties exists (gitignored,
+# restored from CI secrets or kept locally). Without it the release
+# build keeps the debug signature and cannot be uploaded to Play.
+g = Path('android/app/build.gradle.kts')
+if g.exists():
+    s = g.read_text()
+    if 'teumview-release-signing' not in s:
+        header = '''// teumview-release-signing
+import java.util.Properties
+import java.io.FileInputStream
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+
+'''
+        s = header + s
+        s = s.replace(
+            '    buildTypes {',
+            '''    signingConfigs {
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String?
+            keyPassword = keystoreProperties["keyPassword"] as String?
+            storeFile = keystoreProperties["storeFile"]?.let { file(it) }
+            storePassword = keystoreProperties["storePassword"] as String?
+        }
+    }
+
+    buildTypes {''', 1)
+        s = s.replace(
+            'signingConfig = signingConfigs.getByName("debug")',
+            'signingConfig = if (keystorePropertiesFile.exists()) '
+            'signingConfigs.getByName("release") '
+            'else signingConfigs.getByName("debug")', 1)
+        g.write_text(s)
 PY
 # Icon PNGs are generated from scripts/generate_icons.py (design source:
 # branding/icon.svg) so the design versions as text; regenerate before

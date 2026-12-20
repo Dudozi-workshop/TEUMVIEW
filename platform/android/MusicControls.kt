@@ -25,19 +25,26 @@ class DashboardMediaAccess : NotificationListenerService() {
     override fun onDestroy() { if(connected===this) connected=null; super.onDestroy() }
 }
 
-internal class MusicControls(private val activity: Activity, engine: FlutterEngine) {
-    private val component = ComponentName(activity, DashboardMediaAccess::class.java)
-    private val sessions = activity.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
-    private val keyguard = activity.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+// Context-based (not Activity) so PanelDreamService can bind the
+// same channel: the standby/dream surface polls it for real data.
+internal class MusicControls(private val context: Context, engine: FlutterEngine) {
+    private val component = ComponentName(context, DashboardMediaAccess::class.java)
+    private val sessions = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+    private val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
     private val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.dudozi.teumview/music")
 
     init {
         channel.setMethodCallHandler { call, result ->
             try {
-                if (keyguard.isKeyguardLocked) {
+                if (keyguard.isKeyguardLocked && !showPrivateOnLock()) {
+                    // Lock masking: no track data while locked, unless
+                    // the user opted to show private content on the
+                    // lock/standby screen (standby_private).
                     result.success(mapOf("status" to "locked"))
                 } else if (call.method == "settings") {
-                    activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
                     result.success(null)
                 } else {
                     val controllers = sessions.getActiveSessions(component)
@@ -88,6 +95,10 @@ internal class MusicControls(private val activity: Activity, engine: FlutterEngi
             "next" -> if (supports(c, PlaybackState.ACTION_SKIP_TO_NEXT)) transport.skipToNext()
         }
     }
+
+    private fun showPrivateOnLock(): Boolean =
+        context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            .getBoolean("flutter.standby_private", false)
 
     fun close() = channel.setMethodCallHandler(null)
 }

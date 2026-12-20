@@ -138,6 +138,17 @@ const privateCardKinds = [
   'countdown',
 ];
 
+/// Whether one card face is private. Seasonal countdown faces
+/// (Christmas / year-end) show only public calendar dates, so they
+/// stay visible on the locked standby screen like the sun card.
+bool isPrivateCard(String kind, String? design) {
+  if (kind == 'countdown' &&
+      (design == 'christmas' || design == 'yearEnd')) {
+    return false;
+  }
+  return privateCardKinds.contains(kind);
+}
+
 /// Unknown lock state counts as locked: masking fails closed.
 bool shouldRedact({
   required bool standby,

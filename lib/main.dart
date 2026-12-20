@@ -31,6 +31,31 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+/// Dock orientation chosen in onboarding/settings, applied as a real
+/// orientation lock. 'auto' (and any unknown/missing value, e.g.
+/// upgrades that never chose) leaves rotation to the device.
+List<DeviceOrientation> dockOrientations(String? dock) => switch (dock) {
+      'landscape' => const [
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      'portrait' => const [
+          DeviceOrientation.portraitUp,
+          DeviceOrientation.portraitDown,
+        ],
+      _ => const [],
+    };
+
+Future<void> applyDockOrientation(String? dock) async {
+  try {
+    await SystemChrome.setPreferredOrientations(dockOrientations(dock));
+  } catch (e) {
+    // The screensaver engine has no activity to rotate; the lock
+    // applies to the app itself.
+    debugPrint('Orientation lock unavailable: $e');
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // A broken card must read as an honest empty state on a desk display,
@@ -43,6 +68,7 @@ Future<void> main() async {
         ),
       );
   final prefs = await SharedPreferences.getInstance();
+  await applyDockOrientation(prefs.getString('dock_orientation'));
   if (WidgetsBinding.instance.platformDispatcher.defaultRouteName == '/standby') {
     final store=BoardStore(prefs);
     if(standbyTarget(store,DateTime.now().hour)==null){
@@ -50,7 +76,12 @@ Future<void> main() async {
       return;
     }
     unawaited(CalendarService.instance.refreshDeviceQuietly(prefs));
-    runApp(MaterialApp(debugShowCheckedModeBanner:false,theme:ThemeData.dark(),
+    final dreamStyle=SkinStyle.forMode(
+      SkinMode.fromStored(prefs.getString('theme_mode'),legacySkin:prefs.getString('skin')),
+      AccentTheme.fromStored(prefs.getString('accent_theme'),legacySkin:prefs.getString('skin')),
+      systemBrightness:WidgetsBinding.instance.platformDispatcher.platformBrightness,
+      oled:prefs.getString('skin')=='oled');
+    runApp(MaterialApp(debugShowCheckedModeBanner:false,theme:dreamStyle.theme(),
       home:const SizedBox.shrink(),
       onGenerateInitialRoutes:(_)=>[MaterialPageRoute<void>(settings:const RouteSettings(name:'/standby'),
         builder:(_)=>Scaffold(body:PanelDisplay(store:store,standby:true)))]));
@@ -82,6 +113,7 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
   late double photoDim = photoDimFromStored(widget.prefs.getDouble('photo_dim'));
   late String? presetId = widget.prefs.getString('theme_preset');
   late bool onboardingDone = widget.prefs.getBool('onboarding_seen') == true;
+  late String dockOrientation = widget.prefs.getString('dock_orientation') ?? 'auto';
   late bool night = widget.prefs.getBool('night') ?? false;
   Timer? nightTimer;
   Timer? brightenTimer;
@@ -129,6 +161,13 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
   @override void didChangePlatformBrightness(){if(mounted&&mode==SkinMode.auto)setState((){});}
   void setMode(SkinMode value){setState((){mode=value;presetId=null;});widget.prefs.remove('theme_preset');widget.prefs.setString('theme_mode',value.name);if(value!=SkinMode.auto)widget.prefs.setString('skin',value==SkinMode.dark&&oled?'oled':value.name);}
   void setAccent(AccentTheme value){setState((){accentTheme=value;presetId=null;});widget.prefs.remove('theme_preset');widget.prefs.setString('accent_theme',value.id);}
+  /// Settings path for the onboarding dock choice: auto/landscape/
+  /// portrait, applied immediately as an orientation lock.
+  void setDockOrientation(String value){
+    setState(()=>dockOrientation=value);
+    widget.prefs.setString('dock_orientation',value);
+    applyDockOrientation(value);
+  }
   /// Applies a theme preset as one combination: base mode, point
   /// color, and every clock card's face. Layout/content untouched.
   Future<void> applyPreset(ThemePreset preset) async {
@@ -154,8 +193,9 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
     await widget.prefs.setBool('onboarding_seen',true);
     if(!onboardingDone&&result.template=='work'&&store.ids.contains('planner'))await store.select('planner');
     if(!mounted)return;
-    setState((){awake=result.awake;onboardingDone=true;revision++;});
+    setState((){awake=result.awake;dockOrientation=result.dock;onboardingDone=true;revision++;});
     WakelockPlus.toggle(enable:effectiveAwake);
+    applyDockOrientation(result.dock);
   }
   @override
   Widget build(BuildContext context) {
@@ -164,13 +204,15 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
     final base=isNightActive?SkinStyle.resolve('oled'):SkinStyle.forMode(mode,accentTheme,systemBrightness:WidgetsBinding.instance.platformDispatcher.platformBrightness,oled:oled);
     final style = effective.apply(base);
     final surface = style.surface;
-    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: !onboardingDone ? Builder(builder: (context) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode, onFinished: applyOnboarding)) : Builder(builder: (context) => Dashboard(key:ValueKey(revision), onNightTap: nightTap, prefs: widget.prefs, surface: surface.withValues(alpha: style.cardOpacity), radius:style.radius, photo:effective.photo, photoDim:photoDim, blackout:isNightActive, burnin:effectiveBurnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
+    return MaterialApp(debugShowCheckedModeBanner: false, theme: style.theme().copyWith(textTheme:style.theme().textTheme.apply(fontFamily:effective.font=='system'?null:effective.font)), builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(effective.scale)),child:child!), home: !onboardingDone ? Builder(builder: (context) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, initialDock: dockOrientation, onAccentChanged: setAccent, onModeChanged: setMode, onFinished: applyOnboarding)) : Builder(builder: (context) => Dashboard(key:ValueKey(revision), onNightTap: nightTap, prefs: widget.prefs, surface: surface.withValues(alpha: style.cardOpacity), radius:style.radius, photo:effective.photo, photoDim:photoDim, blackout:isNightActive, burnin:effectiveBurnin, lowPower:lowPower, onSettings: () => showModalBottomSheet<void>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [const ListTile(title: Text('설정',style:TextStyle(fontSize:22,fontWeight:FontWeight.w600))),const SettingsSection('디스플레이'),
+const ListTile(title:Text('거치 방향'),subtitle:Text('가로·세로로 고정하면 그 방향으로만 화면이 돌아가요. 자동은 기기 방향을 따라요.')),
+Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Wrap(spacing:8,runSpacing:8,children:[for(final (value,label) in const [('auto','자동'),('landscape','가로'),('portrait','세로')]) ChoiceChip(key:ValueKey('dock_$value'),label:Text(label),selected:dockOrientation==value,onSelected:(_){setDockOrientation(value);update((){});})])),
 SwitchListTile(title:const Text('저전력 모드'),subtitle:const Text('시계 갱신을 분 단위로 변경'),value:lowPower,onChanged:(v){setState(()=>lowPower=v);update((){});widget.prefs.setBool('low_power',v);}),
 ListTile(title:Text(brightness==null?'시스템 밝기':'화면 밝기 ${(brightness!*100).round()}%'),subtitle:Slider(min:0.05,max:1,value:brightness??0.5,onChanged:(v){setState(()=>brightness=v);update((){});},onChangeEnd:(v)async{await widget.prefs.setDouble('brightness',v);await applyBrightness();}),trailing:IconButton(tooltip:'시스템 밝기 복원',icon:const Icon(Icons.restart_alt),onPressed:()async{setState(()=>brightness=null);update((){});await widget.prefs.remove('brightness');await applyBrightness();})), ListTile(title:Text('사진 배경 어둡게 ${(photoDim*100).round()}%'),subtitle:Slider(min:0,max:0.85,value:photoDim,onChanged:(v){setState(()=>photoDim=v);update((){});},onChangeEnd:(v)=>widget.prefs.setDouble('photo_dim',v))), const SettingsSection('스킨'),ListTile(title:const Text('사용자 스킨'),onTap:()async{final result=await showModalBottomSheet<CustomSkin>(context:context,isScrollControlled:true,builder:(_)=>CustomSkinEditor(initial:custom));if(result!=null&&mounted){await widget.prefs.setString('custom_skin',result.encode());if(mounted)setState(()=>custom=result);}}), const SettingsSection('화면 보호'),ListTile(leading:const Icon(Icons.bedtime_outlined),title:const Text('충전·대기 화면'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>StandbySettings(store:store,onChanged:reloadExecution)))),SwitchListTile(title:const Text('번인 완화 위치 이동'),value:burnin,onChanged:(v){setState(()=>burnin=v);update((){});widget.prefs.setBool('burnin',v);}), const SettingsSection('외부 연동'),ListTile(title:const Text('Google Calendar'),subtitle:const Text('읽기 전용 · 일정 연동'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>CalendarSettingsPage(prefs:widget.prefs)))), const SettingsSection('데이터 관리'),ListTile(title:const Text('백업 파일 저장'),onTap:()async{try{final personal=await showDialog<bool>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('백업할 항목'),children:[
  SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,false),child:const Text('구성·디자인만 저장')),
  SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,true),child:const Text('개인 작성 내용과 사진도 포함'))]));
  if(personal==null)return;
- final raw=await FileBackup(store).export(includePersonal:personal);await FilePicker.platform.saveFile(fileName:'teumview_backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:Uint8List.fromList(utf8.encode(raw)));}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('백업 실패')));}}), ListTile(title:const Text('백업 파일 복원'),onTap:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('현재 설정을 덮어쓸까요?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('복원'))]));if(confirmed!=true||!context.mounted)return;try{final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json']);if(result==null)return;final path=result.files.single.path;if(path==null)throw const FormatException();final file=File(path);if(await file.length()>FileBackup.maxBytes*2)throw const FormatException();await FileBackup(store).restore(await file.readAsString());if(!mounted)return;setState((){revision++;brightness=widget.prefs.getDouble('brightness');lowPower=widget.prefs.getBool('low_power')??false;custom=CustomSkin.decode(widget.prefs.getString('custom_skin'));mode=SkinMode.fromStored(widget.prefs.getString('theme_mode'),legacySkin:widget.prefs.getString('skin'));accentTheme=AccentTheme.fromStored(widget.prefs.getString('accent_theme'),legacySkin:widget.prefs.getString('skin'));oled=widget.prefs.getString('skin')=='oled';night=widget.prefs.getBool('night')??false;awake=widget.prefs.getBool('awake')??false;burnin=widget.prefs.getBool('burnin')??false;execution=ExecutionSettings.fromPrefs(widget.prefs);photoDim=photoDimFromStored(widget.prefs.getDouble('photo_dim'));presetId=widget.prefs.getString('theme_preset');});await applyBrightness();WakelockPlus.toggle(enable:effectiveAwake);if(context.mounted)Navigator.pop(context);}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('복원 실패')));}}), const SettingsSection('테마 프리셋'),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Wrap(spacing:8,runSpacing:8,children:[for(final preset in ThemePreset.presets) ChoiceChip(key:ValueKey('preset_${preset.id}'),avatar:CircleAvatar(radius:7,backgroundColor:preset.accent.color),label:Text(preset.label),selected:presetId==preset.id,onSelected:(_)async{await applyPreset(preset);update((){});})])), const SettingsSection('화면 모드'),RadioGroup<SkinMode>(groupValue: mode, onChanged: (value) { if (value == null) return; setMode(value); update(() {}); }, child: Column(mainAxisSize: MainAxisSize.min, children: [for (final option in SkinMode.values) RadioListTile<SkinMode>(title: Text(option.label), secondary: SkinPreview(style: SkinStyle.forMode(option, accentTheme, systemBrightness: WidgetsBinding.instance.platformDispatcher.platformBrightness, oled: oled)), value: option)])), SwitchListTile(title: const Text('OLED 블랙'), subtitle: const Text('다크 모드에서 배경을 완전한 검정으로'), value: oled, onChanged: (value) { setState(() => oled = value); update(() {}); widget.prefs.setString('skin', value ? 'oled' : (mode == SkinMode.light ? 'light' : 'dark')); }), const SettingsSection('포인트 색상'),RadioGroup<AccentTheme>(groupValue: accentTheme, onChanged: (value) { if (value == null) return; setAccent(value); update(() {}); }, child: Column(mainAxisSize: MainAxisSize.min, children: [for (final option in AccentTheme.values) RadioListTile<AccentTheme>(title: Text(option.label), secondary: CircleAvatar(radius: 10, backgroundColor: option.color), value: option)])), ListTile(leading: const Icon(Icons.restart_alt), title: const Text('온보딩 다시 보기'), onTap: () async { final result = await Navigator.push<OnboardingResult>(context, MaterialPageRoute(builder: (_) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, onAccentChanged: setAccent, onModeChanged: setMode))); if (result != null && mounted) { await applyOnboarding(result); update(() {}); } }),
+ final raw=await FileBackup(store).export(includePersonal:personal);await FilePicker.platform.saveFile(fileName:'teumview_backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:Uint8List.fromList(utf8.encode(raw)));}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('백업 실패')));}}), ListTile(title:const Text('백업 파일 복원'),onTap:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('현재 설정을 덮어쓸까요?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('복원'))]));if(confirmed!=true||!context.mounted)return;try{final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json']);if(result==null)return;final path=result.files.single.path;if(path==null)throw const FormatException();final file=File(path);if(await file.length()>FileBackup.maxBytes*2)throw const FormatException();await FileBackup(store).restore(await file.readAsString());if(!mounted)return;setState((){revision++;brightness=widget.prefs.getDouble('brightness');lowPower=widget.prefs.getBool('low_power')??false;custom=CustomSkin.decode(widget.prefs.getString('custom_skin'));mode=SkinMode.fromStored(widget.prefs.getString('theme_mode'),legacySkin:widget.prefs.getString('skin'));accentTheme=AccentTheme.fromStored(widget.prefs.getString('accent_theme'),legacySkin:widget.prefs.getString('skin'));oled=widget.prefs.getString('skin')=='oled';night=widget.prefs.getBool('night')??false;awake=widget.prefs.getBool('awake')??false;burnin=widget.prefs.getBool('burnin')??false;execution=ExecutionSettings.fromPrefs(widget.prefs);photoDim=photoDimFromStored(widget.prefs.getDouble('photo_dim'));presetId=widget.prefs.getString('theme_preset');dockOrientation=widget.prefs.getString('dock_orientation')??'auto';});await applyBrightness();applyDockOrientation(dockOrientation);WakelockPlus.toggle(enable:effectiveAwake);if(context.mounted)Navigator.pop(context);}catch(_){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('복원 실패')));}}), const SettingsSection('테마 프리셋'),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Wrap(spacing:8,runSpacing:8,children:[for(final preset in ThemePreset.presets) ChoiceChip(key:ValueKey('preset_${preset.id}'),avatar:CircleAvatar(radius:7,backgroundColor:preset.accent.color),label:Text(preset.label),selected:presetId==preset.id,onSelected:(_)async{await applyPreset(preset);update((){});})])), const SettingsSection('화면 모드'),RadioGroup<SkinMode>(groupValue: mode, onChanged: (value) { if (value == null) return; setMode(value); update(() {}); }, child: Column(mainAxisSize: MainAxisSize.min, children: [for (final option in SkinMode.values) RadioListTile<SkinMode>(title: Text(option.label), secondary: SkinPreview(style: SkinStyle.forMode(option, accentTheme, systemBrightness: WidgetsBinding.instance.platformDispatcher.platformBrightness, oled: oled)), value: option)])), SwitchListTile(title: const Text('OLED 블랙'), subtitle: const Text('다크 모드에서 배경을 완전한 검정으로'), value: oled, onChanged: (value) { setState(() => oled = value); update(() {}); widget.prefs.setString('skin', value ? 'oled' : (mode == SkinMode.light ? 'light' : 'dark')); }), const SettingsSection('포인트 색상'),RadioGroup<AccentTheme>(groupValue: accentTheme, onChanged: (value) { if (value == null) return; setAccent(value); update(() {}); }, child: Column(mainAxisSize: MainAxisSize.min, children: [for (final option in AccentTheme.values) RadioListTile<AccentTheme>(title: Text(option.label), secondary: CircleAvatar(radius: 10, backgroundColor: option.color), value: option)])), ListTile(leading: const Icon(Icons.restart_alt), title: const Text('온보딩 다시 보기'), onTap: () async { final result = await Navigator.push<OnboardingResult>(context, MaterialPageRoute(builder: (_) => OnboardingPage(prefs: widget.prefs, initialAccent: accentTheme, initialMode: mode, initialAwake: awake, initialDock: dockOrientation, onAccentChanged: setAccent, onModeChanged: setMode))); if (result != null && mounted) { await applyOnboarding(result); update(() {}); } }),
 const SettingsSection('화면 유지'),SwitchListTile(title: const Text('야간 OLED 모드 (22:00–07:00)'),value:night,onChanged:(value){setState(()=>night=value);update((){});widget.prefs.setBool('night',value);}), SwitchListTile(title: const Text('화면 항상 켜기'), value: awake, onChanged: (value) { setState(() => awake = value); update(() {}); widget.prefs.setBool('awake', value); WakelockPlus.toggle(enable: effectiveAwake); })]))))))));
   }
 }
@@ -521,7 +563,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final brightness=Theme.of(context).brightness;
     final ink=style?.inkFor(brightness,backdrop(context,true));
     final face=DashboardContent(key:ValueKey(card.id),tile:tile,prefs:widget.prefs,now:now,editing:false,deskStyle:style,deskInk:ink);
-    final themed=style==null?face:Theme(data:Theme.of(context).copyWith(brightness:(ink?.computeLuminance()??0)>.5?Brightness.dark:Brightness.light),child:face);
+    final themed=deskSurface(style,brightness,style==null?face:Theme(data:Theme.of(context).copyWith(brightness:(ink?.computeLuminance()??0)>.5?Brightness.dark:Brightness.light),child:face));
     // Favorite clock faces: a vertical swipe on the clock cycles only
     // the starred faces. With fewer than two favorites there is no
     // recognizer here, so the panel stack swipe keeps working.

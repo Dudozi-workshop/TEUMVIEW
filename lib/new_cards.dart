@@ -417,6 +417,18 @@ class SunCard extends StatelessWidget {
         onTap: onSetLocation,
       );
     }
+    if (design == 'sunset') {
+      // Winter face: today's sunset as the day's quiet boundary.
+      final nowMinutes = now.hour * 60 + now.minute;
+      return QuietCard(
+        label: '일몰',
+        value: minutesText(times.sunset),
+        detail: nowMinutes < times.sunset
+            ? '오늘 해 지는 시간 · $daylightText'
+            : '해가 졌어요 · $daylightText',
+        onTap: onSetLocation,
+      );
+    }
     final theme = Theme.of(context);
     if (design == 'arc') {
       final nowMinutes = now.hour * 60 + now.minute;
