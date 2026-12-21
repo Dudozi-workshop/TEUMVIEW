@@ -232,8 +232,12 @@ class SkinPreview extends StatelessWidget {
 class ThemePreset {
   const ThemePreset(this.id, this.label, this.mode, this.accent,
       this.clockDesign,
-      {this.oled = false});
+      {this.oled = false, this.background});
   final String id, label, clockDesign;
+
+  /// Stored ambient background id (see AmbientBackground), if the
+  /// preset carries a seasonal wall.
+  final String? background;
   final SkinMode mode;
   final AccentTheme accent;
   final bool oled;
@@ -253,6 +257,12 @@ class ThemePreset {
         AccentTheme.coral, 'twelve'),
     ThemePreset('light_thin', '라이트 얇은 숫자', SkinMode.light,
         AccentTheme.amber, 'light'),
+    ThemePreset('winter_snow', '겨울 눈', SkinMode.dark,
+        AccentTheme.midnightBlue, 'light',
+        background: 'ambient_snow'),
+    ThemePreset('season_auto', '계절 자동', SkinMode.dark, AccentTheme.amber,
+        'light',
+        background: 'ambient_season'),
   ];
 
   static ThemePreset? byId(String? id) {

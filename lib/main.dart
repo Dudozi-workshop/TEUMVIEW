@@ -176,6 +176,12 @@ class _TeumviewState extends State<Teumview> with WidgetsBindingObserver {
     setState((){oled=preset.oled;presetId=preset.id;revision++;});
     await widget.prefs.setString('theme_preset',preset.id);
     await widget.prefs.setString('skin',preset.oled?'oled':preset.mode.name);
+    if(preset.background!=null){
+      for(final id in store.ids){
+        await widget.prefs.setString('board_wall_$id',preset.background!);
+        await widget.prefs.remove('board_set_$id');
+      }
+    }
     for(final id in store.ids){
       final stacks=store.loadStacks(id);
       for(final card in [...stacks.first,...stacks.second]){
@@ -267,6 +273,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final value=await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
       ListTile(leading:const Icon(Icons.add_photo_alternate_outlined),title:const Text('내 사진'),onTap:()=>Navigator.pop(ctx,'photo')),
       ListTile(leading:const Icon(Icons.palette_outlined),title:const Text('테마 배경'),subtitle:const Text('라이트·다크 기본 배경'),onTap:()=>Navigator.pop(ctx,'none')),
+      for(final bg in AmbientBackground.values)
+        ListTile(leading:SizedBox(width:64,height:40,child:ClipRRect(borderRadius:BorderRadius.circular(8),child:AmbientBackgroundView(background:bg,staticTime:0.35))),title:Text(bg.label),subtitle:Text(bg.description),onTap:()=>Navigator.pop(ctx,bg.storedId)),
       ListTile(leading:Image.asset('assets/desk/dusk.jpg',width:64,fit:BoxFit.cover),title:Text(wallpapers['dusk']!.$1),onTap:()=>Navigator.pop(ctx,'dusk'))])));
     if(value==null || !mounted)return;
     try{
@@ -484,7 +492,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   String? get panelPhoto=>widget.prefs.getString('board_photo_$active')??
       (widget.prefs.containsKey('board_set_$active')||widget.prefs.containsKey('board_wall_$active')?null:widget.photo);
   Color backdrop(BuildContext context,bool desk)=>widget.blackout?Colors.black:panelPhoto!=null?const Color(0xff505050):
-      (wallpapers[panelWall(store,active,desk)]?.$2??Theme.of(context).scaffoldBackgroundColor);
+      (wallpapers[panelWall(store,active,desk)]?.$2??panelAmbient(store,active)?.wallColor??Theme.of(context).scaffoldBackgroundColor);
   Future<void> customize(Tile tile,bool desk)async {
     final wall=backdrop(context,desk);
     final result=await showModalBottomSheet<DeskStyle>(context:context,isScrollControlled:true,useSafeArea:true,
@@ -599,6 +607,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     // grid editor (and its duplicate rendering) is gone.
     return Stack(fit:StackFit.expand,children:[
       if(wall!=null&&panelPhoto==null&&!widget.blackout)Image.asset('assets/desk/$wall.jpg',fit:BoxFit.cover),
+      if(panelPhoto==null&&!widget.blackout&&panelAmbient(store,active)!=null)AmbientBackgroundView(background:panelAmbient(store,active)!,now:now),
       if(!editing)
         GestureDetector(behavior:HitTestBehavior.opaque,
           onHorizontalDragStart:(_)=>travel=0,

@@ -13,6 +13,8 @@ import 'layout.dart';
 import 'execution_modes.dart';
 import 'skin.dart';
 import 'panel_stack.dart';
+import 'ambient_background.dart';
+export 'ambient_background.dart';
 
 const standbyChannel = MethodChannel('com.dudozi.teumview/standby');
 /// Stored wallpaper ids. Sage/paper/forest/moon are legacy panel-set
@@ -25,6 +27,10 @@ const wallpapers = {
   'forest': ('포레스트', Color(0xff243e35)),
   'moon': ('문라이트', Color(0xff141c31)),
 };
+
+/// Seasonal ambient background stored for a board, if any.
+AmbientBackground? panelAmbient(BoardStore store, String id) =>
+    AmbientBackground.fromStored(PanelAppearance(store, id).wall);
 
 String? panelWall(BoardStore store, String id, bool desk) {
   final saved = PanelAppearance(store, id).wall;
@@ -115,7 +121,9 @@ class _PanelDisplayState extends State<PanelDisplay> {
                       : CustomSkin.decode(store.prefs.getString('custom_skin'))
                           .photo);
           final wall = panelWall(store, id, b.desk);
+          final ambient = photo == null ? panelAmbient(store, id) : null;
           final bg = wallpapers[wall]?.$2 ??
+              ambient?.wallColor ??
               Theme.of(context).scaffoldBackgroundColor;
           return ColoredBox(
             color: bg,
@@ -129,6 +137,8 @@ class _PanelDisplayState extends State<PanelDisplay> {
                 if (photo != null) ColoredBox(color: Color.fromRGBO(0, 0, 0, photoDimFromStored(store.prefs.getDouble('photo_dim')))),
                 if (photo == null && wall != null)
                   Image.asset('assets/desk/$wall.jpg', fit: BoxFit.cover),
+                if (ambient != null)
+                  AmbientBackgroundView(background: ambient, now: now),
                 PanelStackView(
                   stacks: store.loadStacks(id),
                   interactive: false,
