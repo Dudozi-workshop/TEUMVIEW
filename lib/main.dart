@@ -545,15 +545,26 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       } else if (card.kind == 'aiStatus') {
         final feed =
             CompanionFeed.parse(widget.prefs.getString(companionFeedKey));
-        if (feed.waitingApproval) {
+        final queue = ApprovalQueue.load(widget.prefs).pendingAt(now);
+        // Already looking at an AI card: never duplicate it as a
+        // live card (the approval face is right there).
+        final aiVisible = [...stacks.first, ...stacks.second].any((c) =>
+            c.kind == 'aiStatus' && visible.contains(c.id));
+        if (!aiVisible && (queue.isNotEmpty || feed.waitingApproval)) {
           candidates.add(LiveCandidate(
             card: card,
-            label: 'AI 승인 대기',
+            label: queue.isEmpty
+                ? 'AI 승인 대기'
+                : '승인 요청 · ${queue.first.sessionName}'
+                    '${queue.length > 1 ? ' 외 ${queue.length - 1}건' : ''}',
             // Approval waits outrank timers/events: it is blocked on
             // a human, so it surfaces first.
-            triggerAt: feed.receivedAt ?? now,
-            key:
-                '${card.id}@waiting@${feed.receivedAt?.millisecondsSinceEpoch}',
+            triggerAt: queue.isNotEmpty
+                ? queue.first.requestedAt
+                : feed.receivedAt ?? now,
+            key: queue.isNotEmpty
+                ? '${card.id}@approval@${queue.first.id}'
+                : '${card.id}@waiting@${feed.receivedAt?.millisecondsSinceEpoch}',
           ));
         }
       } else if (card.kind == 'agenda') {

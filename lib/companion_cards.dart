@@ -12,12 +12,21 @@ import 'phone_cards.dart';
 /// Companion cards added 2026-12-26 (PhoneBox benchmark, pattern only):
 /// AI status, webhook receiver, and touch actions. The phone stays a
 /// quiet panel — thin type, hairlines, one point color — while a PC or
-/// script on the same Wi-Fi pushes values in. No companion app yet:
-/// approval itself is display-only here, the decision still happens
-/// where the agent runs.
+/// script on the same Wi-Fi pushes values in.
+///
+/// Approvals (same day, second batch): a PC companion process blocked
+/// in a Codex/Claude Code `PermissionRequest` hook POSTs the request
+/// here; the user taps 승인/거부/PC에서 on the panel and the decision
+/// goes back to that companion, which returns it from the hook. Many
+/// chats at once means many hook processes — each request carries its
+/// own id, session and one-time token, and the phone keeps one FIFO
+/// queue across all of them. No "always allow" on the phone, and a
+/// request nobody answers expires back to the PC prompt.
 
 const companionFeedKey = 'companion_feed';
 const companionCodeKey = 'webhook_pairing_code';
+const approvalQueueKey = 'approval_queue';
+const approvalDoneKey = 'approval_decided';
 const webhookPort = 8765;
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -175,6 +184,303 @@ String resetCountdown(DateTime resetAt, DateTime now) {
   return '${diff.inMinutes}분';
 }
 
+/// Decisions the panel can send back. `defer` hands the question back
+/// to the PC prompt immediately; expiry does the same by timeout.
+const approvalDecisions = {'allow', 'deny', 'defer'};
+
+String approvalDecisionLabel(String decision) => switch (decision) {
+      'allow' => '승인했어요',
+      'deny' => '거부했어요',
+      _ => 'PC에서 결정해요',
+    };
+
+/// One approval request from one chat/session. [replyTo] is the PC
+/// companion endpoint that waits for the decision; it is only accepted
+/// when its host is the sender's own address (checked at receive time),
+/// so a payload cannot make the phone POST somewhere else.
+class ApprovalRequest {
+  const ApprovalRequest({
+    required this.id,
+    required this.sessionName,
+    required this.requestedAt,
+    required this.expiresAt,
+    required this.replyTo,
+    required this.token,
+    this.sessionId,
+    this.tool,
+    this.detail,
+    this.cwd,
+    this.source,
+    this.decision,
+    this.decidedAt,
+    this.sendFailed = false,
+  });
+
+  final String id;
+  final String? sessionId;
+  final String sessionName;
+  final String? tool;
+
+  /// The command / file / question being approved, one or two lines.
+  final String? detail;
+  final String? cwd;
+  final String? source;
+  final DateTime requestedAt;
+  final DateTime expiresAt;
+  final String replyTo;
+
+  /// One-time token the companion checks on the decision callback.
+  final String token;
+
+  /// Set once the user taps; kept until the companion acknowledges
+  /// (or polls it), so a failed send can be retried, never lost.
+  final String? decision;
+  final DateTime? decidedAt;
+  final bool sendFailed;
+
+  bool get pending => decision == null;
+  bool expiredAt(DateTime now) => pending && !now.isBefore(expiresAt);
+
+  ApprovalRequest copyWith(
+          {String? decision, DateTime? decidedAt, bool? sendFailed}) =>
+      ApprovalRequest(
+        id: id,
+        sessionId: sessionId,
+        sessionName: sessionName,
+        tool: tool,
+        detail: detail,
+        cwd: cwd,
+        source: source,
+        requestedAt: requestedAt,
+        expiresAt: expiresAt,
+        replyTo: replyTo,
+        token: token,
+        decision: decision ?? this.decision,
+        decidedAt: decidedAt ?? this.decidedAt,
+        sendFailed: sendFailed ?? this.sendFailed,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'sessionId': sessionId,
+        'session': sessionName,
+        'tool': tool,
+        'detail': detail,
+        'cwd': cwd,
+        'source': source,
+        'requestedAt': requestedAt.millisecondsSinceEpoch,
+        'expiresAt': expiresAt.millisecondsSinceEpoch,
+        'replyTo': replyTo,
+        'token': token,
+        'decision': decision,
+        'decidedAt': decidedAt?.millisecondsSinceEpoch,
+        'sendFailed': sendFailed,
+      };
+
+  /// Validates an incoming payload. [senderHost] is the TCP peer; the
+  /// reply endpoint must live on that same host. Returns null for
+  /// anything malformed — a bad request never enters the queue.
+  static ApprovalRequest? fromPayload(
+      Map<String, dynamic> payload, DateTime now, String senderHost) {
+    final id = CompanionFeed._text(payload['id'], 64);
+    final token = CompanionFeed._text(payload['token'], 128);
+    final replyTo = CompanionFeed._text(payload['replyTo'], 200);
+    if (id == null || token == null || replyTo == null) return null;
+    final uri = Uri.tryParse(replyTo);
+    if (uri == null ||
+        uri.scheme != 'http' ||
+        uri.host != senderHost ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
+    // Expiry is the companion's promise to fall back to the PC prompt;
+    // clamp it so a request can neither vanish instantly nor linger.
+    var expires = CompanionFeed._time(payload['expiresAt']) ??
+        now.add(const Duration(seconds: 110));
+    final soonest = now.add(const Duration(seconds: 10));
+    final latest = now.add(const Duration(minutes: 10));
+    if (expires.isBefore(soonest)) expires = soonest;
+    if (expires.isAfter(latest)) expires = latest;
+    return ApprovalRequest(
+      id: id,
+      sessionId: CompanionFeed._text(payload['sessionId'], 64),
+      sessionName: CompanionFeed._text(payload['session'], 40) ?? 'AI 세션',
+      tool: CompanionFeed._text(payload['tool'], 40),
+      detail: CompanionFeed._text(payload['detail'], 240),
+      cwd: CompanionFeed._text(payload['cwd'], 120),
+      source: CompanionFeed._text(payload['source'], 40),
+      requestedAt: now,
+      expiresAt: expires,
+      replyTo: replyTo,
+      token: token,
+    );
+  }
+
+  static ApprovalRequest? fromStored(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final requested = CompanionFeed._time(map['requestedAt']);
+    if (requested == null) return null;
+    final base = fromPayload(
+        map, requested, Uri.tryParse('${map['replyTo']}')?.host ?? '');
+    if (base == null) return null;
+    return ApprovalRequest(
+      id: base.id,
+      sessionId: base.sessionId,
+      sessionName: base.sessionName,
+      tool: base.tool,
+      detail: base.detail,
+      cwd: base.cwd,
+      source: base.source,
+      requestedAt: requested,
+      expiresAt: CompanionFeed._time(map['expiresAt']) ?? base.expiresAt,
+      replyTo: base.replyTo,
+      token: base.token,
+      decision: approvalDecisions.contains(map['decision'])
+          ? map['decision'] as String
+          : null,
+      decidedAt: CompanionFeed._time(map['decidedAt']),
+      sendFailed: map['sendFailed'] == true,
+    );
+  }
+}
+
+/// The approval queue: one FIFO across every chat/session, plus a
+/// short decided list so a companion that missed the callback can
+/// still poll its answer. Stored on-device only, excluded from backup
+/// like the feed (see file_backup.dart).
+class ApprovalQueue {
+  const ApprovalQueue({this.requests = const [], this.decided = const []});
+
+  /// Pending (or decided-but-unacknowledged), oldest first.
+  final List<ApprovalRequest> requests;
+
+  /// Acknowledged decisions, newest first, kept briefly for polling.
+  final List<ApprovalRequest> decided;
+
+  List<ApprovalRequest> pendingAt(DateTime now) => [
+        for (final r in requests)
+          if (!r.expiredAt(now)) r
+      ];
+
+  ApprovalRequest? byId(String id) {
+    for (final r in [...requests, ...decided]) {
+      if (r.id == id) return r;
+    }
+    return null;
+  }
+
+  /// Adds a request; a re-sent id replaces the pending copy but never
+  /// resurrects one the user already decided.
+  ApprovalQueue enqueue(ApprovalRequest request) {
+    if (decided.any((r) => r.id == request.id)) return this;
+    final kept = [
+      for (final r in requests)
+        if (r.id != request.id && r.pending) r,
+    ];
+    return ApprovalQueue(
+      requests: [...kept, request].take(20).toList(),
+      decided: decided,
+    );
+  }
+
+  ApprovalQueue remove(String id) => ApprovalQueue(
+        requests: [
+          for (final r in requests)
+            if (r.id != id) r
+        ],
+        decided: decided,
+      );
+
+  ApprovalQueue markDecided(String id, String decision, DateTime now,
+      {required bool acknowledged}) {
+    ApprovalRequest? hit;
+    final rest = <ApprovalRequest>[];
+    for (final r in requests) {
+      if (r.id == id) {
+        hit = r.copyWith(
+            decision: decision, decidedAt: now, sendFailed: !acknowledged);
+      } else {
+        rest.add(r);
+      }
+    }
+    if (hit == null) return this;
+    return acknowledged
+        ? ApprovalQueue(
+            requests: rest, decided: [hit, ...decided].take(20).toList())
+        : ApprovalQueue(requests: [...rest, hit], decided: decided);
+  }
+
+  /// Drops expired pending requests and stale decided records.
+  ApprovalQueue pruned(DateTime now) => ApprovalQueue(
+        requests: [
+          for (final r in requests)
+            if (!r.expiredAt(now)) r
+        ],
+        decided: [
+          for (final r in decided)
+            if (r.decidedAt != null &&
+                now.difference(r.decidedAt!) < const Duration(minutes: 10))
+              r,
+        ],
+      );
+
+  static ApprovalQueue load(SharedPreferences prefs) {
+    List<ApprovalRequest> read(String key) {
+      try {
+        final raw = prefs.getString(key);
+        if (raw == null) return const [];
+        final list = jsonDecode(raw);
+        if (list is! List) return const [];
+        return [
+          for (final row in list)
+            if (ApprovalRequest.fromStored(row) != null)
+              ApprovalRequest.fromStored(row)!,
+        ];
+      } catch (_) {
+        return const [];
+      }
+    }
+
+    return ApprovalQueue(
+        requests: read(approvalQueueKey), decided: read(approvalDoneKey));
+  }
+
+  Future<void> save(SharedPreferences prefs) async {
+    await prefs.setString(
+        approvalQueueKey, jsonEncode([for (final r in requests) r.toJson()]));
+    await prefs.setString(
+        approvalDoneKey, jsonEncode([for (final r in decided) r.toJson()]));
+  }
+}
+
+/// Sends one decision back to the waiting companion. Returns true when
+/// the companion acknowledged; the caller keeps the decision queued
+/// for retry/polling otherwise. First decision wins on the companion,
+/// so a retry can never flip an answer.
+Future<bool> sendApprovalDecision(
+    SharedPreferences prefs, ApprovalRequest request, String decision) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+  try {
+    final httpRequest = await client
+        .postUrl(Uri.parse(request.replyTo))
+        .timeout(const Duration(seconds: 3));
+    httpRequest.headers.contentType = ContentType.json;
+    httpRequest.headers
+        .set('x-teumview-code', WebhookReceiver.pairingCode(prefs));
+    httpRequest.write(jsonEncode(
+        {'id': request.id, 'decision': decision, 'token': request.token}));
+    final response =
+        await httpRequest.close().timeout(const Duration(seconds: 3));
+    await response.drain<void>();
+    return response.statusCode == HttpStatus.ok;
+  } catch (_) {
+    return false;
+  } finally {
+    client.close(force: true);
+  }
+}
+
 /// Local webhook receiver. Runs only while an AI/webhook card is on a
 /// live surface; pairing code required, body size capped, values land
 /// in SharedPreferences and nowhere else.
@@ -265,10 +571,6 @@ class WebhookReceiver {
           ..write('teumview webhook receiver');
         return;
       }
-      if (request.method != 'POST' || request.uri.path != '/hook') {
-        response.statusCode = HttpStatus.notFound;
-        return;
-      }
       final prefs = _prefs;
       if (prefs == null) {
         response.statusCode = HttpStatus.serviceUnavailable;
@@ -278,6 +580,25 @@ class WebhookReceiver {
           request.uri.queryParameters['code'];
       if (code != pairingCode(prefs)) {
         response.statusCode = HttpStatus.unauthorized;
+        return;
+      }
+      // Decision polling fallback: a companion whose callback was
+      // blocked by a PC firewall can still read its answer here.
+      if (request.method == 'GET' &&
+          request.uri.pathSegments.length == 2 &&
+          request.uri.pathSegments.first == 'approval') {
+        final queue = ApprovalQueue.load(prefs).pruned(DateTime.now());
+        final hit = queue.byId(request.uri.pathSegments[1]);
+        response
+          ..statusCode = hit == null ? HttpStatus.notFound : HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({'decision': hit?.decision}));
+        return;
+      }
+      if (request.method != 'POST' ||
+          !{'/hook', '/approval', '/approval/cancel'}
+              .contains(request.uri.path)) {
+        response.statusCode = HttpStatus.notFound;
         return;
       }
       final bytes = <int>[];
@@ -293,8 +614,56 @@ class WebhookReceiver {
         response.statusCode = HttpStatus.badRequest;
         return;
       }
+      final payload = Map<String, dynamic>.from(decoded);
+      final now = DateTime.now();
+      if (request.uri.path == '/approval') {
+        final sender = request.connectionInfo?.remoteAddress.address ?? '';
+        final approval = ApprovalRequest.fromPayload(payload, now, sender);
+        if (approval == null) {
+          response.statusCode = HttpStatus.badRequest;
+          return;
+        }
+        var queue = ApprovalQueue.load(prefs).pruned(now).enqueue(approval);
+        await queue.save(prefs);
+        // The feed mirrors the queue so every face agrees someone is
+        // blocked on a human, whichever chat asked first.
+        final feed = CompanionFeed.parse(prefs.getString(companionFeedKey))
+            .applyPayload({
+          'source': approval.source,
+          'state': 'waiting',
+          'title': approval.sessionName,
+          'detail': approval.detail,
+          'sessions': [
+            for (final r in queue.pendingAt(now))
+              {'name': r.sessionName, 'state': 'waiting'},
+          ],
+        }, now);
+        await prefs.setString(companionFeedKey, feed.encode());
+        revision.value++;
+        response
+          ..statusCode = HttpStatus.accepted
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(
+              {'ok': true, 'position': queue.pendingAt(now).length}));
+        return;
+      }
+      if (request.uri.path == '/approval/cancel') {
+        // Companion timed out or the PC prompt was answered first:
+        // withdraw quietly, never decide on the user's behalf.
+        final id = CompanionFeed._text(payload['id'], 64);
+        var queue = ApprovalQueue.load(prefs).pruned(now);
+        if (id != null) queue = queue.remove(id);
+        await queue.save(prefs);
+        await _mirrorQueue(prefs, queue, now);
+        revision.value++;
+        response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write('{"ok":true}');
+        return;
+      }
       final feed = CompanionFeed.parse(prefs.getString(companionFeedKey))
-          .applyPayload(Map<String, dynamic>.from(decoded), DateTime.now());
+          .applyPayload(payload, now);
       await prefs.setString(companionFeedKey, feed.encode());
       revision.value++;
       response
@@ -306,6 +675,20 @@ class WebhookReceiver {
     } finally {
       await response.close().catchError((_) => response);
     }
+  }
+
+  /// Keeps the feed's waiting state honest after the queue changes:
+  /// waiting while anything is pending, otherwise back to idle.
+  static Future<void> _mirrorQueue(
+      SharedPreferences prefs, ApprovalQueue queue, DateTime now) async {
+    final pending = queue.pendingAt(now).where((r) => r.pending).toList();
+    final feed = CompanionFeed.parse(prefs.getString(companionFeedKey));
+    final next = feed.applyPayload({
+      'state': pending.isEmpty ? 'idle' : 'waiting',
+      if (pending.isNotEmpty) 'title': pending.first.sessionName,
+      if (pending.isNotEmpty) 'detail': pending.first.detail,
+    }, now);
+    await prefs.setString(companionFeedKey, next.encode());
   }
 
   /// Test hook: forget holders/server between cases.
@@ -354,6 +737,12 @@ Future<void> showWebhookSetup(
                 '"sessions":[{"name":"작업 1","state":"working"}]}',
               ),
               const SizedBox(height: 8),
+              const SelectableText(
+                '승인 요청은 PC 컴패니언이 같은 주소의 /approval 로 보냅니다.\n'
+                '폰에서 승인·거부를 누르면 결정이 PC로 돌아가고, '
+                '답이 없으면 PC 화면에서 다시 물어봅니다.',
+              ),
+              const SizedBox(height: 8),
               Text(
                 WebhookReceiver.instance.running
                     ? '수신 대기 중이에요. 받은 값은 이 기기에만 저장됩니다.'
@@ -376,26 +765,133 @@ Future<void> showWebhookSetup(
   );
 }
 
+/// A안 가시성 (2026-12-26): a desk panel is read from about a metre,
+/// so companion faces keep the no-card-background language but raise
+/// every secondary line to a size/contrast that survives distance and
+/// a snowy backdrop. One point color, hairlines, nothing else added.
+Color _ink(BuildContext context, double alpha) =>
+    Theme.of(context).colorScheme.onSurface.withValues(alpha: alpha);
+
 Widget _dot(BuildContext context, {bool lit = false}) => Container(
-      width: 7,
-      height: 7,
+      width: 8,
+      height: 8,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: lit
-            ? Theme.of(context).colorScheme.primary
-            : Theme.of(context).colorScheme.onSurface.withValues(alpha: .35),
+        color: lit ? Theme.of(context).colorScheme.primary : _ink(context, .4),
       ),
     );
 
+/// Waiting dot with one slow ring pulse — the only motion on these
+/// faces, and still under reduce-motion.
+class _PulseDot extends StatefulWidget {
+  const _PulseDot();
+  @override
+  State<_PulseDot> createState() => _PulseDotState();
+}
+
+class _PulseDotState extends State<_PulseDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return SizedBox(
+      width: 22,
+      height: 22,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value;
+          return Stack(alignment: Alignment.center, children: [
+            Container(
+              width: 8 + 12 * t,
+              height: 8 + 12 * t,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border:
+                    Border.all(color: accent.withValues(alpha: .55 * (1 - t))),
+              ),
+            ),
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: accent),
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+/// Small identity label so the card reads before its content does:
+/// 'AI 상태 · 내 PC'.
+Widget _eyebrow(BuildContext context, String text) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 13,
+        height: 1.2,
+        letterSpacing: 1.6,
+        fontWeight: FontWeight.w500,
+        color: _ink(context, .62),
+      ),
+    );
+
+Widget _hairline(BuildContext context) =>
+    Container(height: 1, color: _ink(context, .18));
+
+/// Secondary line, raised from labelSmall grey to a distance-safe
+/// size/contrast. Provenance and detail live here.
 Widget _caption(BuildContext context, String text) => Text(
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: Theme.of(context)
-          .textTheme
-          .labelSmall
-          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+      style: TextStyle(fontSize: 15, height: 1.25, color: _ink(context, .72)),
     );
+
+/// A whisper of scrim behind the text zone only, so snow/stars in the
+/// ambient background never fight the words. Not a card background:
+/// it fades out and carries no border or radius.
+Widget _scrim(BuildContext context, Widget child) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  final base = dark ? Colors.black : Colors.white;
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [
+          base.withValues(alpha: .12),
+          base.withValues(alpha: .04),
+          base.withValues(alpha: 0),
+        ],
+        stops: const [0, .65, 1],
+      ),
+    ),
+    child:
+        Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: child),
+  );
+}
 
 Widget _thin(BuildContext context, String text, double size, {Color? color}) =>
     Text(
@@ -488,19 +984,27 @@ abstract class _FeedCardState<T extends _FeedCard> extends State<T> {
         ),
       );
 
-  Widget emptyFace(String label) => tappable(_fitFace(Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _thin(context, label, 28),
-          const SizedBox(height: 6),
-          _caption(context, '웹훅으로 연결해 주세요 · 눌러서 방법 보기'),
-        ],
-      )));
+  Widget emptyFace(String label) => tappable(_scrim(
+        context,
+        _fitFace(Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _eyebrow(context, label),
+            const SizedBox(height: 8),
+            _thin(context, '연결 대기 중', 34),
+            const SizedBox(height: 6),
+            _caption(context, '눌러서 연결 방법 보기'),
+          ],
+        )),
+      ));
 }
 
 /// AI status: working / waiting approval / done, sessions, quota.
-/// Display only — approving still happens on the PC for now.
+/// While approval requests are pending the card becomes the approval
+/// panel itself — oldest request first, one queue across every chat,
+/// 승인/거부/PC에서 as large hairline rows. Approving takes a second
+/// confirming tap; there is no "always allow" here.
 class AiStatusCard extends _FeedCard {
   const AiStatusCard({
     super.key,
@@ -515,30 +1019,230 @@ class AiStatusCard extends _FeedCard {
 }
 
 class _AiStatusCardState extends _FeedCardState<AiStatusCard> {
+  /// Request currently shown; null means the oldest pending one. A new
+  /// arrival never steals the view from a request being read.
+  String? _currentId;
+
+  /// Approve is two taps: first arms, second sends.
+  bool _armingApprove = false;
+  bool _sending = false;
+
+  ApprovalQueue get queue =>
+      ApprovalQueue.load(widget.prefs).pruned(widget.now);
+
+  Future<void> _decide(ApprovalRequest request, String decision) async {
+    if (_sending || widget.editing || !widget.active) return;
+    setState(() {
+      _sending = true;
+      _armingApprove = false;
+    });
+    final acknowledged =
+        await sendApprovalDecision(widget.prefs, request, decision);
+    var next = ApprovalQueue.load(widget.prefs)
+        .pruned(DateTime.now())
+        .markDecided(request.id, decision, DateTime.now(),
+            acknowledged: acknowledged);
+    await next.save(widget.prefs);
+    await WebhookReceiver._mirrorQueue(widget.prefs, next, DateTime.now());
+    WebhookReceiver.instance.revision.value++;
+    if (mounted) {
+      setState(() {
+        _sending = false;
+        _currentId = null; // advance to the next oldest request
+      });
+      if (!acknowledged) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('결정을 PC에 전하지 못했어요. 다시 눌러 주세요.')));
+      }
+    }
+  }
+
+  Widget _decisionRow(String label, VoidCallback? onTap,
+      {Color? color, bool strong = false}) {
+    return Semantics(
+      button: onTap != null,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 26,
+              height: 1.15,
+              fontWeight: strong ? FontWeight.w500 : FontWeight.w300,
+              color: color ?? Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The approval panel: who is asking, what exactly, how long is
+  /// left, and the three answers. Queue position stays visible so
+  /// several chats never blur into one anonymous prompt.
+  Widget _approvalFace(List<ApprovalRequest> pending, CompanionFeed feed) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final index = pending.indexWhere((r) => r.id == _currentId);
+    final current = index >= 0 ? pending[index] : pending.first;
+    final position = pending.indexOf(current) + 1;
+    final remain = current.expiresAt.difference(widget.now);
+    final remainText = remain.isNegative
+        ? '시간 초과'
+        : '남은 ${_two(remain.inMinutes)}:${_two(remain.inSeconds % 60)}';
+    final failed = current.decision != null && current.sendFailed;
+    final canDecide = widget.active && !widget.editing && !_sending;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          const _PulseDot(),
+          const SizedBox(width: 8),
+          Flexible(
+            child: _eyebrow(
+                context,
+                'AI 상태${feed.source == null ? '' : ' · ${feed.source}'}'
+                '${pending.length > 1 ? ' · 승인 $position/${pending.length}' : ''}'),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        _thin(context, '승인 대기', 46, color: accent),
+        const SizedBox(height: 4),
+        _thin(
+            context,
+            current.tool == null
+                ? current.sessionName
+                : '${current.sessionName} · ${current.tool}',
+            24),
+        if (current.detail != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            current.detail!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style:
+                TextStyle(fontSize: 17, height: 1.3, color: _ink(context, .85)),
+          ),
+        ],
+        const SizedBox(height: 4),
+        _caption(
+            context,
+            [
+              if (current.cwd != null) current.cwd!,
+              remainText,
+              if (pending.length > 1)
+                '다음: ${pending[position % pending.length].sessionName}',
+            ].join(' · ')),
+        const SizedBox(height: 10),
+        _hairline(context),
+        if (failed)
+          Row(children: [
+            Expanded(
+              child: _decisionRow(
+                  '${approvalDecisionLabel(current.decision!)} · 다시 보내기',
+                  canDecide ? () => _decide(current, current.decision!) : null,
+                  color: accent),
+            ),
+          ])
+        else if (_armingApprove)
+          Row(children: [
+            Expanded(
+              child: _decisionRow('정말 승인할까요?', null, color: _ink(context, .72)),
+            ),
+            _decisionRow(
+                '취소',
+                canDecide
+                    ? () => setState(() => _armingApprove = false)
+                    : null),
+            const SizedBox(width: 28),
+            _decisionRow(
+                '승인', canDecide ? () => _decide(current, 'allow') : null,
+                color: accent, strong: true),
+          ])
+        else
+          Row(children: [
+            _decisionRow(
+                '거부', canDecide ? () => _decide(current, 'deny') : null),
+            const SizedBox(width: 28),
+            _decisionRow('승인',
+                canDecide ? () => setState(() => _armingApprove = true) : null,
+                color: accent, strong: true),
+            const Spacer(),
+            if (pending.length > 1)
+              _decisionRow('다음 요청', () {
+                setState(() {
+                  _armingApprove = false;
+                  _currentId = pending[position % pending.length].id;
+                });
+              }, color: _ink(context, .72)),
+            const SizedBox(width: 20),
+            _decisionRow(
+                'PC에서', canDecide ? () => _decide(current, 'defer') : null,
+                color: _ink(context, .72)),
+          ]),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final feed = this.feed;
+    final pending = queue.pendingAt(widget.now);
+    if (pending.isNotEmpty) {
+      // A blocked chat outranks the chosen expression; the face
+      // returns to it once the queue drains. Not tappable as a whole:
+      // taps here are decisions, setup lives on the empty face.
+      return _scrim(context, _fitFace(_approvalFace(pending, feed)));
+    }
     if (feed.isEmpty) return emptyFace('AI 상태');
     final accent = Theme.of(context).colorScheme.primary;
     final waiting = feed.waitingApproval;
+    // A stale waiting value must not pose as current.
+    final stale = feed.receivedAt != null &&
+        widget.now.difference(feed.receivedAt!) > const Duration(minutes: 10);
+    final eyebrow = 'AI 상태${feed.source == null ? '' : ' · ${feed.source}'}';
     Widget face;
     if (widget.design == 'sessions' && feed.sessions.isNotEmpty) {
       face = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final session in feed.sessions.take(4))
+          _eyebrow(context, eyebrow),
+          const SizedBox(height: 8),
+          for (final session in feed.sessions.take(4)) ...[
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(children: [
-                _dot(context, lit: session.state == 'waiting'),
-                const SizedBox(width: 12),
-                Expanded(child: _thin(context, session.name, 22)),
-                _caption(context, aiStateLabel(session.state)),
-              ]),
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  if (session.state == 'waiting')
+                    const _PulseDot()
+                  else
+                    _dot(context),
+                  const SizedBox(width: 10),
+                  Expanded(child: _thin(context, session.name, 24)),
+                  Text(
+                    aiStateLabel(session.state),
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: session.state == 'waiting'
+                          ? accent
+                          : _ink(context, .72),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          const SizedBox(height: 6),
-          _caption(context, feed.provenance),
+            _hairline(context),
+          ],
+          const SizedBox(height: 8),
+          _caption(
+              context, stale ? '${feed.provenance} · 오래된 값' : feed.provenance),
         ],
       );
     } else if (widget.design == 'quota') {
@@ -547,8 +1251,10 @@ class _AiStatusCardState extends _FeedCardState<AiStatusCard> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _eyebrow(context, eyebrow),
+          const SizedBox(height: 6),
           if (quota == null)
-            _thin(context, '쿼터 정보 없음', 28)
+            _thin(context, '쿼터 정보 없음', 30)
           else ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -558,67 +1264,79 @@ class _AiStatusCardState extends _FeedCardState<AiStatusCard> {
                   '${quota.round()}',
                   style: const TextStyle(
                       fontFamily: 'DeskLight',
-                      fontSize: 64,
+                      fontSize: 72,
                       height: 1,
                       fontWeight: FontWeight.w300),
                 ),
-                const SizedBox(width: 4),
-                Flexible(child: _caption(context, '% 사용 · 보낸 값')),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text('% 사용 · 보낸 값',
+                      style: TextStyle(fontSize: 17, color: _ink(context, .8))),
+                ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             LayoutBuilder(builder: (context, c) {
               return Stack(children: [
+                Container(height: 3, color: _ink(context, .22)),
                 Container(
-                    height: 1,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: .25)),
-                Container(
-                    height: 1,
+                    height: 3,
                     width: c.maxWidth * (quota / 100),
                     color: accent),
               ]);
             }),
           ],
-          const SizedBox(height: 8),
-          _caption(
-            context,
+          const SizedBox(height: 10),
+          Text(
             feed.resetAt == null
                 ? feed.provenance
                 : '리셋까지 ${resetCountdown(feed.resetAt!, widget.now)} · ${feed.provenance}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 16, color: _ink(context, .88)),
           ),
         ],
       );
     } else {
-      // 'line': one quiet status line; waiting gets the point color.
-      face = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            _dot(context, lit: waiting),
-            const SizedBox(width: 12),
-            Flexible(
-              child: _thin(context, aiStateLabel(feed.aiState), 36,
-                  color: waiting ? accent : null),
-            ),
-          ]),
-          if (feed.title != null) ...[
-            const SizedBox(height: 6),
-            _thin(context, feed.title!, 20),
+      // 'line': one quiet status line; waiting gets the point color
+      // and the pulse, sized to lead the panel from a metre away.
+      face = Opacity(
+        opacity: stale ? .55 : 1,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _eyebrow(context, eyebrow),
+            const SizedBox(height: 8),
+            Row(children: [
+              if (waiting) const _PulseDot() else _dot(context),
+              const SizedBox(width: 10),
+              Flexible(
+                child: _thin(context, aiStateLabel(feed.aiState), 46,
+                    color: waiting ? accent : null),
+              ),
+            ]),
+            if (feed.title != null) ...[
+              const SizedBox(height: 6),
+              _thin(context, feed.title!, 24),
+            ],
+            if (feed.detail != null) ...[
+              const SizedBox(height: 3),
+              Text(
+                feed.detail!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 17, color: _ink(context, .85)),
+              ),
+            ],
+            const SizedBox(height: 8),
+            _caption(context,
+                stale ? '${feed.provenance} · 오래된 값' : feed.provenance),
           ],
-          if (feed.detail != null) ...[
-            const SizedBox(height: 2),
-            _caption(context, feed.detail!),
-          ],
-          const SizedBox(height: 6),
-          _caption(context, feed.provenance),
-        ],
+        ),
       );
     }
-    return tappable(_fitFace(face));
+    return tappable(_scrim(context, _fitFace(face)));
   }
 }
 
@@ -644,26 +1362,38 @@ class _WebhookCardState extends _FeedCardState<WebhookCard> {
     final headline = feed.value ?? feed.title ?? '받은 값 없음';
     Widget face;
     if (widget.design == 'line') {
-      face = Row(children: [
-        _dot(context, lit: feed.waitingApproval),
-        const SizedBox(width: 12),
-        Expanded(child: _thin(context, headline, 26)),
-        const SizedBox(width: 8),
-        Flexible(child: _caption(context, feed.provenance)),
-      ]);
+      face = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _eyebrow(
+              context, '웹훅${feed.source == null ? '' : ' · ${feed.source}'}'),
+          const SizedBox(height: 8),
+          Row(children: [
+            if (feed.waitingApproval) const _PulseDot() else _dot(context),
+            const SizedBox(width: 10),
+            Expanded(child: _thin(context, headline, 32)),
+          ]),
+          const SizedBox(height: 6),
+          _caption(context, feed.provenance),
+        ],
+      );
     } else if (widget.design == 'source') {
       face = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _caption(context, feed.source ?? '보낸 곳 미상'),
-          const SizedBox(height: 4),
-          _thin(context, headline, 34),
+          _eyebrow(context, feed.source ?? '보낸 곳 미상'),
+          const SizedBox(height: 6),
+          _thin(context, headline, 40),
           if (feed.detail != null) ...[
             const SizedBox(height: 4),
-            _caption(context, feed.detail!),
+            Text(feed.detail!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 17, color: _ink(context, .85))),
           ],
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           _caption(context, feed.provenance),
         ],
       );
@@ -673,7 +1403,11 @@ class _WebhookCardState extends _FeedCardState<WebhookCard> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (feed.title != null) _caption(context, feed.title!),
+          _eyebrow(
+              context,
+              feed.title ??
+                  '웹훅${feed.source == null ? '' : ' · ${feed.source}'}'),
+          const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -691,7 +1425,7 @@ class _WebhookCardState extends _FeedCardState<WebhookCard> {
         ],
       );
     }
-    return tappable(_fitFace(face));
+    return tappable(_scrim(context, _fitFace(face)));
   }
 }
 
@@ -992,7 +1726,7 @@ class _ActionCardState extends State<ActionCard> {
     );
   }
 
-  Widget _actionRow(CardAction action, double size) {
+  Widget _actionRow(CardAction action, double size, {int index = 0}) {
     final end = config.timerEnd;
     final running = action.type == 'timer' &&
         end != null &&
@@ -1003,11 +1737,15 @@ class _ActionCardState extends State<ActionCard> {
         !widget.now.isBefore(end) &&
         config.timerLabel == action.label;
     final remain = running ? end.difference(widget.now) : null;
-    final suffix = running
-        ? ' · ${_two(remain!.inMinutes)}:${_two(remain.inSeconds % 60)}'
+    // A안: numbered hairline rows with a right-hand affordance —
+    // ↗ opens, a running timer counts down in place. No button grid.
+    final trailing = running
+        ? '${_two(remain!.inMinutes)}:${_two(remain.inSeconds % 60)}'
         : done
-            ? ' · 완료'
-            : '';
+            ? '완료'
+            : action.type == 'timer'
+                ? '${action.value}:00'
+                : '↗';
     return Semantics(
       button: !widget.editing,
       label: action.label,
@@ -1021,17 +1759,41 @@ class _ActionCardState extends State<ActionCard> {
                   await _run(action);
                 }
               },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(children: [
-            _dot(context, lit: running),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _thin(context, '${action.label}$suffix', size,
-                  color:
-                      running ? Theme.of(context).colorScheme.primary : null),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Row(children: [
+                Text(
+                  _two(index + 1),
+                  style: TextStyle(
+                      fontSize: 14,
+                      letterSpacing: 1.2,
+                      color: running
+                          ? Theme.of(context).colorScheme.primary
+                          : _ink(context, .5)),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: _thin(context, action.label, size,
+                      color: running
+                          ? Theme.of(context).colorScheme.primary
+                          : null),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  trailing,
+                  style: TextStyle(
+                      fontSize: 16,
+                      color: running
+                          ? Theme.of(context).colorScheme.primary
+                          : _ink(context, .62)),
+                ),
+              ]),
             ),
-          ]),
+            _hairline(context),
+          ],
         ),
       ),
     );
@@ -1050,9 +1812,11 @@ class _ActionCardState extends State<ActionCard> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _thin(context, '액션', 28),
+              _eyebrow(context, '액션'),
+              const SizedBox(height: 8),
+              _thin(context, '눌러서 추가', 34),
               const SizedBox(height: 6),
-              _caption(context, '눌러서 URL·앱·타이머 추가'),
+              _caption(context, 'URL·앱·타이머를 큰 글자로'),
             ],
           ),
         ),
@@ -1065,8 +1829,8 @@ class _ActionCardState extends State<ActionCard> {
         spacing: 28,
         runSpacing: 4,
         children: [
-          for (final action in actions)
-            SizedBox(width: 150, child: _actionRow(action, 24)),
+          for (var i = 0; i < actions.length; i++)
+            SizedBox(width: 170, child: _actionRow(actions[i], 25, index: i)),
         ],
       );
     } else if (widget.design == 'single') {
@@ -1074,8 +1838,9 @@ class _ActionCardState extends State<ActionCard> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _actionRow(actions.first, 40),
-          for (final action in actions.skip(1)) _actionRow(action, 20),
+          _actionRow(actions.first, 42),
+          for (var i = 1; i < actions.length; i++)
+            _actionRow(actions[i], 24, index: i),
         ],
       );
     } else {
@@ -1083,29 +1848,16 @@ class _ActionCardState extends State<ActionCard> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final action in actions) _actionRow(action, 28),
+          for (var i = 0; i < actions.length; i++)
+            _actionRow(actions[i], 30, index: i),
         ],
       );
     }
-    return Stack(
-      children: [
-        _fitFace(face),
-        if (!widget.editing)
-          Positioned(
-            top: 0,
-            right: 0,
-            child: IconButton(
-              icon: const Icon(Icons.tune, size: 16),
-              tooltip: '액션 편집',
-              visualDensity: VisualDensity.compact,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: .45),
-              onPressed: _configure,
-            ),
-          ),
-      ],
+    // No edit chrome on the normal screen (A안): long-press opens
+    // the action editor, taps run the actions.
+    return GestureDetector(
+      onLongPress: widget.editing ? null : _configure,
+      child: _scrim(context, _fitFace(face)),
     );
   }
 }
