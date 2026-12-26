@@ -26,6 +26,12 @@ void main() {
     expect(style.inkFor(Brightness.dark, Colors.black), Colors.white);
     expect(style.inkFor(Brightness.light, Colors.white),
         const Color(0xff14181f));
+    // Transparent default face follows the background, not brightness:
+    // dark ambient background in light mode, light wallpaper in dark mode.
+    expect(style.inkFor(Brightness.light, const Color(0xff0a1424)),
+        Colors.white);
+    expect(style.inkFor(Brightness.dark, const Color(0xffeee7d6)),
+        const Color(0xff14181f));
   });
 
   test('custom card colors are preserved in both modes', () {

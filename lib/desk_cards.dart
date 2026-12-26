@@ -146,8 +146,12 @@ class DeskStyle {
   /// hairlines only. Custom colors chosen by the user are kept.
   Color surfaceOn(Brightness brightness) =>
       isDefaultSurface ? Colors.transparent : surface;
+  /// Default face is transparent, so ink must contrast the actual
+  /// background behind it, not the theme brightness: a dark ambient
+  /// background (snow, starlight) in light mode still needs white ink,
+  /// and a light wallpaper (paper, sage) in dark mode needs dark ink.
   Color inkFor(Brightness brightness, Color background) => isDefaultSurface
-      ? (brightness == Brightness.light
+      ? (background.computeLuminance() > .32
           ? const Color(0xff14181f)
           : Colors.white)
       : inkOn(background);
