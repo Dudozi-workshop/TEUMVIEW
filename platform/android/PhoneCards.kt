@@ -75,6 +75,16 @@ internal class PhoneCards(private val context: Context, engine: FlutterEngine) {
                         if (intent == null) result.error("missing","앱을 다시 지정해 주세요.",null)
                         else { startFromHere(intent); result.success(null) }
                     }
+                    "openUrl" -> {
+                        val url = call.argument<String>("url").orEmpty()
+                        val uri = Uri.parse(url)
+                        if ((uri.scheme != "http" && uri.scheme != "https") || uri.host.isNullOrBlank()) {
+                            result.error("invalid", "http/https 주소만 열 수 있어요.", null)
+                        } else {
+                            startFromHere(Intent(Intent.ACTION_VIEW, uri))
+                            result.success(null)
+                        }
+                    }
                     "pickContact" -> {
                         val host = activity
                         if (host == null) { result.error("unavailable","앱에서 연락처를 골라 주세요.",null); return@setMethodCallHandler }

@@ -17,6 +17,7 @@ import 'desk_cards.dart';
 import 'calendar_widgets.dart';
 import 'new_cards.dart';
 import 'ambient_cards.dart';
+import 'companion_cards.dart';
 
 const widgetLabels = {
   'timer': '집중 타이머',
@@ -46,7 +47,10 @@ const widgetLabels = {
   'air': '미세먼지',
   'countdown': '행사 카운트다운',
   'breathing': '호흡',
-  'ambientSound': '잔잔한 소리'
+  'ambientSound': '잔잔한 소리',
+  'aiStatus': 'AI 상태',
+  'webhook': '웹훅',
+  'action': '액션'
 };
 
 class DashboardContent extends StatefulWidget {
@@ -995,6 +999,27 @@ class _ContentState extends State<DashboardContent> {
       case 'ambientSound':
         return AmbientSoundCard(
             design: style?.design ?? 'rain', active: !widget.editing);
+      case 'aiStatus':
+        return AiStatusCard(
+            prefs: widget.prefs,
+            now: now,
+            design: style?.design ?? 'line',
+            active: liveData,
+            editing: widget.editing);
+      case 'webhook':
+        return WebhookCard(
+            prefs: widget.prefs,
+            now: now,
+            design: style?.design ?? 'value',
+            active: liveData,
+            editing: widget.editing);
+      case 'action':
+        return ActionCard(
+            raw: saved,
+            design: style?.design ?? 'list',
+            now: now,
+            editing: widget.editing,
+            save: save);
       default:
         return const SizedBox.shrink();
     }
