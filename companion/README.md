@@ -121,6 +121,23 @@ python teumview_companion.py status --session "내 작업" --state working
 python teumview_companion.py status --session "내 작업" --state done
 ```
 
+## PC 상태 보내기
+
+PC 상태 카드와 자동 전환 규칙(회의 중·특정 앱 등)에 쓸 값을
+보냅니다. CPU·메모리·배터리·네트워크 속도와 지금 쓰는 앱 이름을
+읽어 폰으로 보내고, 창 제목은 회의 여부 판단에만 쓰고 보내지
+않습니다. 읽을 수 없는 값은 빼고 보냅니다.
+
+```bash
+python teumview_companion.py pc --watch 10
+```
+
+- `--watch` 없이 실행하면 한 번만 보냅니다. `--demo`는 샘플 값을
+  데모라고 표시해 보냅니다.
+- 규칙은 폰 패널 구성 편집의 "자동 전환 규칙"에서 만듭니다.
+  조건이 맞으면 패널이 정한 카드로 바뀌고, 끝나면 원래 카드로
+  돌아옵니다. 직접 넘기면 그 패널은 10분간 규칙이 쉽니다.
+
 ## 보안 메모
 
 - 페어링 코드를 아는 같은 Wi-Fi 기기만 요청을 보낼 수 있습니다.

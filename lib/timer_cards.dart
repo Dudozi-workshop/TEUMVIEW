@@ -384,7 +384,46 @@ class _QuickTimerFaceState extends State<QuickTimerFace> {
                 ),
               ),
             ),
-          if (design != 'digits' || !active)
+          // 'digits' stays bare: presets as quiet text when idle,
+          // only pause/reset while running. Other faces keep chips.
+          if (design == 'digits' && !active && save != null)
+            Row(
+              children: [
+                for (final minutes in chips) ...[
+                  if (minutes != chips.first)
+                    Text(' · ',
+                        style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant)),
+                  InkWell(
+                    onTap: () =>
+                        save!(state.start(minutes, DateTime.now()).encode()),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 8),
+                      child: Text('$minutes분',
+                          style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w300,
+                              color: theme.colorScheme.onSurfaceVariant)),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          if (design == 'digits' && active && save != null)
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              IconButton(
+                tooltip: state.running ? '일시정지' : '계속',
+                icon: Icon(state.running ? Icons.pause : Icons.play_arrow),
+                onPressed: () => save!(state.toggle(DateTime.now()).encode()),
+              ),
+              IconButton(
+                tooltip: '초기화',
+                icon: const Icon(Icons.replay),
+                onPressed: () => save!(state.reset().encode()),
+              ),
+            ]),
+          if (design != 'digits')
             Row(
               mainAxisAlignment:
                   compact ? MainAxisAlignment.center : MainAxisAlignment.start,
@@ -393,6 +432,17 @@ class _QuickTimerFaceState extends State<QuickTimerFace> {
                   if (minutes != chips.first) const SizedBox(width: 8),
                   ChoiceChip(
                     label: Text('$minutes분'),
+                    // Point color only (amber by default), hairline
+                    // outline otherwise; no filled teal chip.
+                    selectedColor: theme.colorScheme.primary,
+                    backgroundColor: Colors.transparent,
+                    side: BorderSide(
+                        color: theme.colorScheme.onSurface.withAlpha(70)),
+                    showCheckmark: false,
+                    labelStyle: TextStyle(
+                        color: active && state.duration == minutes * 60
+                            ? theme.colorScheme.surface
+                            : theme.colorScheme.onSurface),
                     selected: active && state.duration == minutes * 60,
                     onSelected: save == null
                         ? null

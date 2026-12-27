@@ -18,7 +18,9 @@ enum AmbientBackground {
   petals('봄 꽃잎', '어두운 보랏빛에 꽃잎이 흩날려요'),
   rain('여름 비', '차분한 빗줄기가 조용히 내려요'),
   leaves('가을 낙엽', '따뜻한 어둠에 낙엽이 떨어져요'),
-  stars('별빛', '맑은 밤하늘의 별이 반짝여요');
+  stars('별빛', '맑은 밤하늘의 별이 반짝여요'),
+  pixel('픽셀 도트', '도트 격자 위에 작은 픽셀이 반짝여요'),
+  aurora('새벽 오로라', '새벽빛 띠가 천천히 흘러요');
 
   const AmbientBackground(this.label, this.description);
   final String label, description;
@@ -42,6 +44,8 @@ enum AmbientBackground {
         AmbientBackground.petals => const Color(0xff1a1020),
         AmbientBackground.rain => const Color(0xff0c1620),
         AmbientBackground.leaves => const Color(0xff1c120a),
+        AmbientBackground.pixel => const Color(0xff050505),
+        AmbientBackground.aurora => const Color(0xff0a1626),
         _ => const Color(0xff070d1f),
       };
 
@@ -172,6 +176,14 @@ class _AmbientPainter extends CustomPainter {
             const [Color(0xff160d07), Color(0xff2a1a0e), Color(0xff0d0704)],
             const Color(0xffe0a458),
           ),
+        AmbientBackground.pixel => (
+            const [Color(0xff050505), Color(0xff0a0a0a), Color(0xff030303)],
+            const Color(0xffe8a33d),
+          ),
+        AmbientBackground.aurora => (
+            const [Color(0xff06101f), Color(0xff0d2138), Color(0xff050a14)],
+            const Color(0xff7fd8c9),
+          ),
         _ => (
             const [Color(0xff04081a), Color(0xff0a1430), Color(0xff03050d)],
             const Color(0xffcdd9f2),
@@ -257,8 +269,79 @@ class _AmbientPainter extends CustomPainter {
                   .withValues(alpha: (0.15 + p.alpha * 0.6) * twinkle),
           );
         }
+      case AmbientBackground.pixel:
+        _pixel(canvas, size);
+      case AmbientBackground.aurora:
+        _aurora(canvas, size);
       case AmbientBackground.season:
         break; // resolved before painting
+    }
+  }
+
+  /// Dot-matrix wall: a quiet 18px grid (Nothing-style structure, not
+  /// their artwork) with a few amber pixels breathing. One accent only.
+  void _pixel(Canvas canvas, Size size) {
+    const step = 18.0;
+    final dot = Paint();
+    for (var y = step; y < size.height; y += step) {
+      for (var x = step; x < size.width; x += step) {
+        final seed = ((x * 31 + y * 17) % 97) / 97;
+        final twinkle = 0.5 + 0.5 * math.sin(t * math.pi * 2 + seed * 6.28);
+        if (seed > 0.965) {
+          dot.color = const Color(0xffe8a33d)
+              .withValues(alpha: 0.25 + twinkle * 0.55);
+          canvas.drawRect(
+              Rect.fromCenter(center: Offset(x, y), width: 4, height: 4), dot);
+        } else {
+          dot.color = Colors.white.withValues(alpha: 0.045 + seed * 0.05);
+          canvas.drawCircle(Offset(x, y), 1.1, dot);
+        }
+      }
+    }
+    // Pixel horizon: stepped blocks along the bottom, very faint.
+    final block = Paint()..color = Colors.white.withValues(alpha: 0.04);
+    for (var i = 0; i < 24; i++) {
+      final h = 6.0 + ((i * 37) % 5) * 7;
+      canvas.drawRect(
+          Rect.fromLTWH(size.width * i / 24, size.height - h,
+              size.width / 24 - 2, h),
+          block);
+    }
+  }
+
+  /// Slow aurora bands: two blurred ribbons drifting sideways.
+  void _aurora(Canvas canvas, Size size) {
+    for (var band = 0; band < 2; band++) {
+      final path = Path();
+      final baseY = size.height * (0.22 + band * 0.16);
+      final amp = size.height * 0.07;
+      final phase = t * math.pi * 2 + band * 1.7;
+      path.moveTo(0, baseY + math.sin(phase) * amp);
+      for (var x = 0.0; x <= size.width; x += 24) {
+        path.lineTo(
+            x,
+            baseY +
+                math.sin(phase + x / size.width * 4.2) * amp +
+                math.sin(phase * 0.6 + x / size.width * 9) * amp * 0.3);
+      }
+      path.lineTo(size.width, size.height * 0.62);
+      path.lineTo(0, size.height * 0.62);
+      path.close();
+      final color = band == 0
+          ? const Color(0xff5fd3b3)
+          : const Color(0xff8da9e6);
+      canvas.drawPath(
+          path,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                color.withValues(alpha: 0.16),
+                color.withValues(alpha: 0)
+              ],
+            ).createShader(Offset.zero & size)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 28));
     }
   }
 

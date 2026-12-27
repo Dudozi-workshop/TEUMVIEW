@@ -227,7 +227,10 @@ class _MusicCardState extends State<MusicCard> with WidgetsBindingObserver {
                     icon: const Icon(Icons.music_note),
                     label: Text(message),
                   )
-                : Text(message),
+                : Text(message,
+                    style: TextStyle(
+                        fontSize: widget.design == 'minimal' ? 30 : 16,
+                        fontWeight: FontWeight.w300)),
           ]),
         ),
       );
@@ -274,10 +277,12 @@ class _MusicCardState extends State<MusicCard> with WidgetsBindingObserver {
                       : TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w300),
+                  style: TextStyle(
+                      fontSize: widget.design == 'minimal' ? 31 : 22,
+                      height: 1.15,
+                      letterSpacing: -0.4,
+                      fontWeight: FontWeight.w300,
+                      color: Theme.of(context).colorScheme.onSurface),
                 ),
                 if (snapshot['artist'] is String)
                   Text(
@@ -292,7 +297,9 @@ class _MusicCardState extends State<MusicCard> with WidgetsBindingObserver {
                   ),
                 const SizedBox(height: 6),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisAlignment: widget.design == 'minimal'
+                      ? MainAxisAlignment.start
+                      : MainAxisAlignment.center,
                   children: [
                     control('previous', '이전 곡', Icons.skip_previous),
                     control(

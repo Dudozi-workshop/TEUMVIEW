@@ -110,9 +110,10 @@ class _AgendaPanelState extends State<AgendaPanel> {
         return ListView(padding: EdgeInsets.zero, children: [
           Row(children: [
             Expanded(
-                child: Text('일정 타임라인',
-                    style: theme.textTheme.labelMedium
-                        ?.copyWith(color: colors.onSurfaceVariant))),
+                child: Text('일정 · 타임라인',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        letterSpacing: 1.2))),
             if (busy)
               const SizedBox.square(
                   dimension: 14,
@@ -128,7 +129,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
                         onPressed: openSettings,
                         style: TextButton.styleFrom(foregroundColor: accent),
                         child: Text(emptyText))
-                    : Text(emptyText, style: theme.textTheme.bodyMedium))
+                    : Text(emptyText, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w300)))
           else
             for (var i = 0; i < events.length; i++)
               IntrinsicHeight(
@@ -136,12 +137,13 @@ class _AgendaPanelState extends State<AgendaPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(
-                      width: 62,
+                      width: 74,
                       child: Padding(
                         padding: const EdgeInsets.only(top: 1),
                         child: Text(timeLabel(events[i]),
                             maxLines: 2,
-                            style: theme.textTheme.labelMedium?.copyWith(
+                            style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 15,
                                 color:
                                     i == 0 ? accent : colors.onSurfaceVariant,
                                 fontWeight: i == 0
@@ -163,8 +165,8 @@ class _AgendaPanelState extends State<AgendaPanel> {
                                       colors.onSurface.withValues(alpha: .2))),
                           Container(
                               margin: const EdgeInsets.only(top: 4),
-                              width: i == 0 ? 9 : 7,
-                              height: i == 0 ? 9 : 7,
+                              width: i == 0 ? 11 : 8,
+                              height: i == 0 ? 11 : 8,
                               decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: i == 0
@@ -182,11 +184,12 @@ class _AgendaPanelState extends State<AgendaPanel> {
                         maxLines: widget.expanded ? null : 2,
                         overflow:
                             widget.expanded ? null : TextOverflow.ellipsis,
-                        style: i == 0
-                            ? theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w500, height: 1.3)
-                            : theme.textTheme.bodyLarge?.copyWith(
-                                fontWeight: FontWeight.w300, height: 1.3)),
+                        style: TextStyle(
+                            fontSize: i == 0 ? 25 : 19,
+                            fontWeight:
+                                i == 0 ? FontWeight.w500 : FontWeight.w300,
+                            height: 1.25,
+                            letterSpacing: -.3)),
                   )),
                 ],
               )),
@@ -231,7 +234,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
                   Container(
                       margin: const EdgeInsets.only(top: 3),
                       width: 3,
-                      height: 36,
+                      height: 54,
                       decoration: BoxDecoration(
                           color: accent,
                           borderRadius: BorderRadius.circular(2))),
@@ -248,8 +251,11 @@ class _AgendaPanelState extends State<AgendaPanel> {
                             maxLines: widget.expanded ? null : 2,
                             overflow:
                                 widget.expanded ? null : TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w500, height: 1.3)),
+                            style: const TextStyle(
+                                fontSize: 29,
+                                fontWeight: FontWeight.w500,
+                                height: 1.22,
+                                letterSpacing: -.4)),
                       ])),
                 ]),
             ]);
@@ -291,8 +297,8 @@ class _AgendaPanelState extends State<AgendaPanel> {
         Row(children: [
           Expanded(
               child: Text(todayOnly ? '오늘 일정' : '일정',
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: colors.onSurfaceVariant))),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.onSurfaceVariant, letterSpacing: 1.2))),
           if (busy)
             const SizedBox.square(
                 dimension: 14,
@@ -308,7 +314,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
                       style:
                           TextButton.styleFrom(foregroundColor: colors.primary),
                       child: Text(emptyText))
-                  : Text(emptyText, style: theme.textTheme.bodyMedium))
+                  : Text(emptyText, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w300)))
         else
           for (var i = 0; i < events.length; i++)
             Padding(
@@ -338,7 +344,7 @@ class _AgendaPanelState extends State<AgendaPanel> {
                                 fontWeight: FontWeight.w500,
                                 height: 1.22,
                                 letterSpacing: -.4)
-                            : theme.textTheme.bodyLarge),
+                            : const TextStyle(fontSize: 19, fontWeight: FontWeight.w300, height: 1.3)),
                   ],
                 )),
       ]);

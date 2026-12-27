@@ -23,6 +23,7 @@ import 'display_policy.dart';
 import 'execution_modes.dart';
 import 'live_card.dart';
 import 'companion_cards.dart';
+import 'panel_rules.dart';
 import 'package:battery_plus/battery_plus.dart';
 import 'dashboard_content.dart';
 import 'calendar_widgets.dart';
@@ -299,7 +300,26 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   late String active=store.active;
   late final boards=<bool,Board>{for(final wide in [false,true]) wide:store.load(active,wide)};
   late PanelStacks stacks=store.loadStacks(active);
-  Future<void> switchBoard(String id) async {await store.select(id);if(!mounted)return;setState((){active=id;stacks=store.loadStacks(id);selected=null;for(final wide in [false,true]){boards[wide]=store.load(id,wide);undo[wide]!.clear();redo[wide]!.clear();}initialLayouts..clear()..addAll(boards);originalStyles.clear();});}
+  // Rule-based auto switching: rules override only the displayed
+  // index (see panel_rules.dart); stored stacks stay the user's.
+  final ruleEngine=RuleEngine();
+  late List<PanelRule> panelRules=loadPanelRules(widget.prefs,active);
+  RuleOutcome ruleOutcome=const RuleOutcome();
+  bool rulesReceiverHeld=false;
+  void syncRulesReceiver(){
+    final need=panelRules.any((r)=>r.enabled&&ruleNeedsPc(r.condition));
+    if(need&&!rulesReceiverHeld){rulesReceiverHeld=true;WebhookReceiver.instance.acquire(widget.prefs);}
+    else if(!need&&rulesReceiverHeld){rulesReceiverHeld=false;WebhookReceiver.instance.release();}
+  }
+  void evaluateRules(){
+    if(!mounted||editing||standby)return;
+    final outcome=ruleEngine.evaluate(rules:panelRules,stacks:stacks,
+      context:RuleContext.fromPrefs(widget.prefs,now:DateTime.now(),phoneCharging:charging==true),
+      now:DateTime.now());
+    if(!outcome.sameAs(ruleOutcome))setState(()=>ruleOutcome=outcome);
+  }
+  void onRuleFeed(){evaluateRules();}
+  Future<void> switchBoard(String id) async {await store.select(id);if(!mounted)return;setState((){active=id;stacks=store.loadStacks(id);panelRules=loadPanelRules(widget.prefs,id);ruleEngine.reset();ruleOutcome=const RuleOutcome();selected=null;for(final wide in [false,true]){boards[wide]=store.load(id,wide);undo[wide]!.clear();redo[wide]!.clear();}initialLayouts..clear()..addAll(boards);originalStyles.clear();});syncRulesReceiver();evaluateRules();}
   Future<void> renameBoard() async {
     String value=store.name(active);
     final result=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('대시보드 이름 변경'),content:TextFormField(initialValue:value,maxLength:40,onChanged:(v)=>value=v),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('취소')),TextButton(onPressed:()=>Navigator.pop(ctx,value),child:const Text('저장'))]));
@@ -352,6 +372,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    syncRulesReceiver();
+    WebhookReceiver.instance.revision.addListener(onRuleFeed);
+    Battery().batteryState.then((state){if(mounted){charging=state==BatteryState.charging||state==BatteryState.connectedNotCharging;evaluateRules();}}).catchError((_){});
+    WidgetsBinding.instance.addPostFrameCallback((_)=>evaluateRules());
     if(widget.prefs.getBool('intro_seen')!=true){
       store.initialize().then((_){if(mounted)switchBoard(store.active);});
     }
@@ -364,6 +388,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             state == BatteryState.connectedNotCharging;
         final wasCharging = charging;
         charging = nowCharging;
+        evaluateRules();
         if (!mounted || wasCharging == null || wasCharging == nowCharging) {
           return;
         }
@@ -411,6 +436,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           next.hour != now.hour || next.day != now.day) {
         setState(() => now = next);
       }
+      evaluateRules();
     });
   }
 
@@ -476,7 +502,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   }
 
   @override
-  void dispose(){WidgetsBinding.instance.removeObserver(this);dotsTimer?.cancel();timer?.cancel();batterySub?.cancel();super.dispose();}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);dotsTimer?.cancel();timer?.cancel();batterySub?.cancel();WebhookReceiver.instance.revision.removeListener(onRuleFeed);if(rulesReceiverHeld)WebhookReceiver.instance.release();super.dispose();}
   void save(bool wide,Board b){setState(()=>boards[wide]=b);widget.prefs.setString(store.key(active,wide),b.encode());}
   void commit(bool wide,Board? b){if(b!=null&&b.encode()==boards[wide]!.encode())return;if(b==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('배치 공간이 부족하거나 다른 위젯과 겹칩니다.'),duration:Duration(seconds:1)));return;}undo[wide]!.add(boards[wide]!);redo[wide]!.clear();save(wide,b);}
   void finishEditing() {
@@ -487,6 +513,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         history.clear();
       }
     });
+    evaluateRules();
   }
 
   String styleKey(Tile t)=>'content_style_${t.id}';
@@ -524,10 +551,11 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   /// over the panels, reusing its existing card. Cards already
   /// visible in their panel are left alone.
   LiveCandidate? liveCandidate() {
+    final shown = effectiveStacks(stacks, ruleOutcome);
     final visible = <String>{
-      if (stacks.first.isNotEmpty) stacks.first[stacks.firstIndex].id,
-      if (!stacks.single && stacks.second.isNotEmpty)
-        stacks.second[stacks.secondIndex].id,
+      if (shown.first.isNotEmpty) shown.first[shown.firstIndex].id,
+      if (!shown.single && shown.second.isNotEmpty)
+        shown.second[shown.secondIndex].id,
     };
     final candidates = <LiveCandidate>[];
     for (final card in [...stacks.first, ...stacks.second]) {
@@ -642,9 +670,17 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           // Long-press only (StandBy grammar): a double-tap recognizer
           // here would delay/swallow taps on card controls.
           onLongPress:()=>beginEdit(),
-          child:PanelStackView(stacks:stacks,cardBuilder:stackCard,
+          child:PanelStackView(stacks:effectiveStacks(stacks,ruleOutcome),cardBuilder:stackCard,
             shift:widget.burnin?pixelShiftOffset(now):Offset.zero,
-            onIndexChanged:(panel,index)=>saveStacks(stacks.withIndex(panel,index))))
+            rotatePausedPanels:ruleOutcome.pausedPanels,
+            onUserSwipe:(panel)=>ruleEngine.noteUserSwipe(panel,DateTime.now()),
+            onIndexChanged:(panel,index){
+              final manual=ruleEngine.noteIndexChanged(panel,index,DateTime.now());
+              // Rule-driven jumps must not overwrite the stored index;
+              // manual swipes and auto-rotate do.
+              if(manual||!ruleOutcome.overrides.containsKey(panel))saveStacks(stacks.withIndex(panel,index));
+              evaluateRules();
+            }))
       else
         ColoredBox(
           color: Theme.of(context).scaffoldBackgroundColor,
@@ -662,6 +698,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             Expanded(child:PanelStackEditor(
               stacks:stacks,labels:widgetLabels,selectedId:selected,
               onChanged:saveStacks,onAdd:pickCard,previewBuilder:stackCard,
+              onRules:()=>showPanelRules(context,rules:panelRules,stacks:stacks,labels:widgetLabels,
+                onChanged:(rules){setState(()=>panelRules=rules);savePanelRules(widget.prefs,active,rules);syncRulesReceiver();}),
               onCardTap:(card){
                 setState(()=>selected=card.id);
                 if(deskDesigns.containsKey(card.kind)){
@@ -708,12 +746,12 @@ class WidgetPicker extends StatelessWidget {
     'timer': Icons.timer_outlined, 'quickTimer': Icons.hourglass_bottom, 'stopwatch': Icons.timer_outlined, 'clock': Icons.schedule, 'date': Icons.today, 'weather': Icons.wb_sunny_outlined,
     'calendar': Icons.calendar_month, 'agenda': Icons.event_note, 'tasks': Icons.checklist,
     'memo': Icons.notes, 'battery': Icons.battery_full, 'dday': Icons.flag_outlined,
-    'photo': Icons.image_outlined, 'music':Icons.music_note_outlined, 'favorite':Icons.apps,'contact':Icons.contact_phone_outlined,'notifications':Icons.notifications_outlined,'worldClock':Icons.public,'alarm':Icons.alarm,'sun':Icons.wb_twilight,'steps':Icons.directions_walk,'focusStats':Icons.insights_outlined,'quote':Icons.format_quote,'moon':Icons.nightlight_outlined,'air':Icons.air,'countdown':Icons.celebration_outlined,'breathing':Icons.self_improvement,'ambientSound':Icons.graphic_eq,'aiStatus':Icons.smart_toy_outlined,'webhook':Icons.webhook_outlined,'action':Icons.touch_app_outlined,
+    'photo': Icons.image_outlined, 'music':Icons.music_note_outlined, 'favorite':Icons.apps,'contact':Icons.contact_phone_outlined,'notifications':Icons.notifications_outlined,'worldClock':Icons.public,'alarm':Icons.alarm,'sun':Icons.wb_twilight,'steps':Icons.directions_walk,'focusStats':Icons.insights_outlined,'quote':Icons.format_quote,'moon':Icons.nightlight_outlined,'air':Icons.air,'countdown':Icons.celebration_outlined,'breathing':Icons.self_improvement,'ambientSound':Icons.graphic_eq,'aiStatus':Icons.smart_toy_outlined,'webhook':Icons.webhook_outlined,'action':Icons.touch_app_outlined,'pcStatus':Icons.computer_outlined,
   };
   static const samples = <String, String>{
     'timer':'25:00','quickTimer':'3분 · 5분 · 10분','stopwatch':'00:00.00','clock':'09:41', 'date':'11월 26일', 'weather':'18° · 맑음',
     'calendar':'월 화 수 목 금', 'agenda':'09:00 일정', 'tasks':'할 일 2/4',
-    'memo':'오늘의 메모', 'battery':'85%', 'dday':'D-7', 'photo':'갤러리 사진', 'music':'현재 재생 중','favorite':'앱 바로가기','contact':'연락처','notifications':'최근 알림','worldClock':'London','alarm':'07:00','sun':'일출 07:38','steps':'8,240걸음','focusStats':'오늘 1시간 40분','quote':'천천히, 그러나 멈추지 않고.','moon':'보름달','air':'좋음','countdown':'D-30','breathing':'4·4·4','ambientSound':'빗소리','aiStatus':'승인 대기','webhook':'42','action':'25분',
+    'memo':'오늘의 메모', 'battery':'85%', 'dday':'D-7', 'photo':'갤러리 사진', 'music':'현재 재생 중','favorite':'앱 바로가기','contact':'연락처','notifications':'최근 알림','worldClock':'London','alarm':'07:00','sun':'일출 07:38','steps':'8,240걸음','focusStats':'오늘 1시간 40분','quote':'천천히, 그러나 멈추지 않고.','moon':'보름달','air':'좋음','countdown':'D-30','breathing':'4·4·4','ambientSound':'빗소리','aiStatus':'승인 대기','webhook':'42','action':'25분','pcStatus':'CPU 42%',
   };
   @override
   Widget build(BuildContext context) {
@@ -728,9 +766,9 @@ class WidgetPicker extends StatelessWidget {
         Expanded(child: GridView.builder(
           padding: const EdgeInsets.fromLTRB(16,0,16,16),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent:200,mainAxisExtent:124,crossAxisSpacing:10,mainAxisSpacing:10),
-          itemCount: widgetKinds.length,
+          itemCount: pickerWidgetKinds.length,
           itemBuilder:(context,index){
-            final kind=widgetKinds.elementAt(index);
+            final kind=pickerWidgetKinds.elementAt(index);
             return Material(color:theme.colorScheme.surface,borderRadius:BorderRadius.circular(16),clipBehavior:Clip.antiAlias,
               child:InkWell(onTap:()=>Navigator.pop(context,kind),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Icon(icons[kind]??Icons.widgets_outlined,size:20,color:theme.colorScheme.primary),

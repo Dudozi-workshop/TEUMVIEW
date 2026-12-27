@@ -249,7 +249,7 @@ class _ShortcutCardState extends State<ShortcutCard> {
       face = Row(mainAxisSize: MainAxisSize.min, children: [
         dot(),
         const SizedBox(width: 12),
-        Flexible(child: thinName(24)),
+        Flexible(child: thinName(38)),
       ]);
     } else if (widget.contact) {
       // 'name': the name leads, one hairline under it.
@@ -274,7 +274,7 @@ class _ShortcutCardState extends State<ShortcutCard> {
       face = Row(mainAxisSize: MainAxisSize.min, children: [
         dot(),
         const SizedBox(width: 12),
-        Flexible(child: thinName(24)),
+        Flexible(child: thinName(34)),
       ]);
     } else {
       // 'icon': the confirmed face, icon large in the middle.
@@ -289,13 +289,14 @@ class _ShortcutCardState extends State<ShortcutCard> {
               border:
                   Border.all(color: theme.colorScheme.primary.withAlpha(70)),
             ),
-            child: appIcon(52),
+            child: appIcon(64),
           ),
           const SizedBox(height: 8),
           Text(name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall),
+              style: const TextStyle(
+                  fontSize: 23, height: 1.15, fontWeight: FontWeight.w300)),
           caption('즐겨찾기 앱'),
         ],
       );
@@ -482,8 +483,12 @@ class _NotificationCardState extends State<NotificationCard>
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: status == 'permission'
-              ? TextButton(onPressed: connect, child: Text(text))
-              : Text(text),
+              ? TextButton(
+                  onPressed: connect,
+                  child: Text(text, style: const TextStyle(fontSize: 24)))
+              : Text(text,
+                  style: const TextStyle(
+                      fontSize: 30, fontWeight: FontWeight.w300)),
         ),
       );
     }
@@ -569,7 +574,9 @@ class _NotificationCardState extends State<NotificationCard>
                       fontFeatures: const [FontFeature.tabularFigures()],
                     )),
                 const SizedBox(width: 10),
-                Text('개 알림', style: theme.textTheme.bodyMedium),
+                Text('개 알림',
+                    style: const TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w300)),
               ]),
             ),
             if (!compact) ...[

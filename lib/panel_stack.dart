@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'layout.dart';
 
@@ -269,6 +270,8 @@ class PanelStackView extends StatefulWidget {
     this.shift = Offset.zero,
     this.autoRotate = true,
     this.alwaysShowDots = false,
+    this.rotatePausedPanels = const {},
+    this.onUserSwipe,
   });
   final PanelStacks stacks;
   final Widget Function(PanelCard card) cardBuilder;
@@ -283,6 +286,14 @@ class PanelStackView extends StatefulWidget {
   /// preview so composition stays still while editing.
   final bool autoRotate;
 
+  /// Panels a rule currently holds (see panel_rules.dart):
+  /// auto-rotate pauses there so the two never fight.
+  final Set<int> rotatePausedPanels;
+
+  /// The user dragged a panel (not a tap, not auto-rotate): rule
+  /// switching rests on that panel after a manual swipe.
+  final void Function(int panel)? onUserSwipe;
+
   /// Burn-in pixel shift applied to card padding.
   final Offset shift;
 
@@ -295,6 +306,7 @@ class _PanelStackViewState extends State<PanelStackView> {
   final rotateTimers = <int, Timer>{};
   final dotTimers = <int, Timer>{};
   final visibleDotPanels = <int>{};
+  final pointerStartY = <int, double>{};
 
   /// Shows [panel]'s dots briefly, then fades them out again. Called
   /// on pointer down/move/up only, so auto-rotate never flashes them.
@@ -323,6 +335,7 @@ class _PanelStackViewState extends State<PanelStackView> {
       rotateTimers.remove(panel)?.cancel();
       final seconds = widget.stacks.rotateSeconds(panel);
       if (!widget.autoRotate || seconds <= 0) continue;
+      if (widget.rotatePausedPanels.contains(panel)) continue;
       if (widget.stacks.stack(panel).length < 2) continue;
       if (widget.stacks.single && panel == 1) continue;
       rotateTimers[panel] =
@@ -368,6 +381,8 @@ class _PanelStackViewState extends State<PanelStackView> {
         old.stacks.secondRotateSeconds != widget.stacks.secondRotateSeconds ||
         old.stacks.single != widget.stacks.single ||
         old.autoRotate != widget.autoRotate ||
+        old.rotatePausedPanels.length != widget.rotatePausedPanels.length ||
+        !old.rotatePausedPanels.containsAll(widget.rotatePausedPanels) ||
         old.stacks.first.length != widget.stacks.first.length ||
         old.stacks.second.length != widget.stacks.second.length) {
       _scheduleRotations();
@@ -408,10 +423,23 @@ class _PanelStackViewState extends State<PanelStackView> {
       // swipes and long-press-to-edit all keep working untouched.
       child: Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (_) => _flashDots(which),
+        onPointerDown: (e) {
+          pointerStartY[which] = e.position.dy;
+          _flashDots(which);
+        },
         onPointerMove: (_) => _flashDots(which),
-        onPointerUp: (_) => _flashDots(which),
-        onPointerCancel: (_) => _flashDots(which),
+        onPointerUp: (e) {
+          final start = pointerStartY.remove(which);
+          if (start != null && (e.position.dy - start).abs() > 40) {
+            HapticFeedback.selectionClick();
+            widget.onUserSwipe?.call(which);
+          }
+          _flashDots(which);
+        },
+        onPointerCancel: (_) {
+          pointerStartY.remove(which);
+          _flashDots(which);
+        },
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -570,6 +598,7 @@ class PanelStackEditor extends StatefulWidget {
     this.selectedId,
     this.onCardTap,
     this.previewBuilder,
+    this.onRules,
   });
   final PanelStacks stacks;
   final Map<String, String> labels;
@@ -586,6 +615,9 @@ class PanelStackEditor extends StatefulWidget {
   /// Returns a new card for the panel, or null when cancelled. The
   /// caller owns id creation and any content seeding.
   final Future<PanelCard?> Function(int panel) onAdd;
+
+  /// Opens the auto-switch rules editor, when supplied.
+  final VoidCallback? onRules;
 
   @override
   State<PanelStackEditor> createState() => _PanelStackEditorState();
@@ -619,6 +651,7 @@ class _PanelStackEditorState extends State<PanelStackEditor> {
     final onCardTap = widget.onCardTap;
     final selectedId = widget.selectedId;
     final previewBuilder = widget.previewBuilder;
+    final onRules = widget.onRules;
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final accent = theme.colorScheme.primary;
@@ -844,11 +877,19 @@ class _PanelStackEditorState extends State<PanelStackEditor> {
           if (!compact)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('칩을 끌어 순서와 패널을 바꾸세요. 칩을 누르면 디자인을 고를 수 있어요.',
-                    style: TextStyle(color: muted, height: 1.4)),
-              ),
+              child: Row(children: [
+                Expanded(
+                  child: Text('칩을 끌어 순서와 패널을 바꾸세요. 칩을 누르면 디자인을 고를 수 있어요.',
+                      style: TextStyle(color: muted, height: 1.4)),
+                ),
+                if (onRules != null)
+                  TextButton.icon(
+                    key: const ValueKey('panel_rules_button'),
+                    onPressed: onRules,
+                    icon: const Icon(Icons.swap_horiz, size: 18),
+                    label: const Text('자동 전환 규칙'),
+                  ),
+              ]),
             ),
           // Live preview: the actual panels, rendered at double size
           // and scaled down so it reads as a miniature of the screen.

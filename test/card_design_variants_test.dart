@@ -144,7 +144,7 @@ void main() {
       weather: weather,
     )));
     expect(find.byType(CustomPaint), findsWidgets);
-    expect(find.text('6°/-2°'), findsOneWidget);
+    expect(find.text('6 °/-2 °'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -175,7 +175,7 @@ void main() {
       AgendaPanel(prefs: prefs, editing: false, design: 'timeline'),
       const Size(360, 260),
     ));
-    expect(find.text('일정 타임라인'), findsOneWidget);
+    expect(find.text('일정 · 타임라인'), findsOneWidget);
     expect(find.text('첫 일정'), findsOneWidget);
     expect(find.text('다음 일정'), findsOneWidget);
     expect(tester.takeException(), isNull);

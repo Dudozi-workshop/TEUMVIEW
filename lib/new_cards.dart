@@ -13,6 +13,27 @@ const alarmChannel = MethodChannel('com.dudozi.teumview/alarm');
 const stepsChannel = MethodChannel('com.dudozi.teumview/steps');
 
 String _two(int n) => n.toString().padLeft(2, '0');
+
+/// DeskLight (OpenSans Light) carries no Hangul glyphs, so a large
+/// Korean value set in it falls back to a mismatched system weight
+/// (and renders as tofu in captures). Korean values use the system
+/// font at the same thin weight instead; pure numerals keep DeskLight.
+bool containsHangul(String text) =>
+    text.runes.any((r) => r >= 0xAC00 && r <= 0xD7A3);
+
+TextStyle quietValueStyle(String value, Color color) {
+  final hangul = containsHangul(value);
+  return TextStyle(
+    fontFamily: hangul ? null : 'DeskLight',
+    fontFamilyFallback: const ['sans-serif'],
+    fontWeight: FontWeight.w300,
+    fontSize: hangul ? 60 : 72,
+    height: 1.05,
+    letterSpacing: hangul ? -1.2 : 0,
+    color: color,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+}
 String clockText(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
 
 /// Shared quiet card face: small muted label, large thin value,
@@ -80,15 +101,8 @@ class QuietCard extends StatelessWidget {
                   alignment: center ? Alignment.center : Alignment.centerLeft,
                   child: Text(value,
                       maxLines: 1,
-                      style: TextStyle(
-                        fontFamily: 'DeskLight',
-                        fontFamilyFallback: const ['sans-serif'],
-                        fontWeight: FontWeight.w300,
-                        fontSize: 72,
-                        height: 1.05,
-                        color: theme.colorScheme.onSurface,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      )),
+                      style: quietValueStyle(
+                          value, theme.colorScheme.onSurface)),
                 ),
               ),
               if (fraction != null) ...[
@@ -1077,17 +1091,38 @@ class QuoteCard extends StatelessWidget {
               : text.length <= 26
                   ? 32.0
                   : 25.0;
+          final dated = design == 'dated';
           return Column(
             crossAxisAlignment:
                 center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: 28,
-                height: 2,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(height: 14),
+              // Three faces, three silhouettes: 'line' keeps the amber
+              // rule, 'center' is a bare centered line under one dot,
+              // 'dated' leads with the date as an eyebrow.
+              if (center)
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: theme.colorScheme.primary),
+                )
+              else if (dated)
+                Text(
+                    '${now.month}월 ${now.day}일 ${'월화수목금토일'[now.weekday - 1]}요일',
+                    style: TextStyle(
+                        fontSize: 14,
+                        letterSpacing: 1.6,
+                        fontWeight: FontWeight.w500,
+                        color: theme.colorScheme.primary))
+              else
+                Container(
+                  width: 28,
+                  height: 2,
+                  color: theme.colorScheme.primary,
+                ),
+              SizedBox(height: center ? 18 : 14),
               Flexible(
                 child: Text(
                   text,
@@ -1095,7 +1130,7 @@ class QuoteCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   textAlign: center ? TextAlign.center : TextAlign.start,
                   style: TextStyle(
-                    fontSize: size,
+                    fontSize: center ? size + 4 : size,
                     height: 1.35,
                     fontWeight: FontWeight.w300,
                     letterSpacing: -.4,
@@ -1103,14 +1138,9 @@ class QuoteCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (c.maxHeight >= 120) ...[
+              if (c.maxHeight >= 120 && design == 'line') ...[
                 const SizedBox(height: 10),
-                Text(
-                    design == 'dated'
-                        ? '${now.month}월 ${now.day}일 ${'월화수목금토일'[now.weekday - 1]}요일'
-                        : raw.trim().isEmpty
-                            ? '오늘의 문장'
-                            : '내 문장',
+                Text(raw.trim().isEmpty ? '오늘의 문장' : '내 문장',
                     style: theme.textTheme.bodySmall),
               ],
             ],

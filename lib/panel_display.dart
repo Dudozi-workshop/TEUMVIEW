@@ -13,6 +13,9 @@ import 'layout.dart';
 import 'execution_modes.dart';
 import 'skin.dart';
 import 'panel_stack.dart';
+import 'panel_rules.dart';
+import 'companion_cards.dart';
+import 'package:battery_plus/battery_plus.dart';
 import 'ambient_background.dart';
 export 'ambient_background.dart';
 
@@ -71,6 +74,40 @@ class _PanelDisplayState extends State<PanelDisplay> {
   bool locked = true;
   bool checking = false;
   DateTime now = DateTime.now();
+  // Rule switching on the standby surface is display-only too: the
+  // stored indices stay the user's, exactly like the dashboard.
+  final ruleEngine = RuleEngine();
+  RuleOutcome ruleOutcome = const RuleOutcome();
+  String? ruleBoardId;
+  bool rulesReceiverHeld = false;
+  bool phoneCharging = false;
+
+  void evaluateRules(String id) {
+    final rules = loadPanelRules(widget.store.prefs, id);
+    final need = rules.any((r) => r.enabled && ruleNeedsPc(r.condition));
+    if (need && !rulesReceiverHeld) {
+      rulesReceiverHeld = true;
+      WebhookReceiver.instance.acquire(widget.store.prefs);
+    } else if (!need && rulesReceiverHeld) {
+      rulesReceiverHeld = false;
+      WebhookReceiver.instance.release();
+    }
+    if (ruleBoardId != id) {
+      ruleBoardId = id;
+      ruleEngine.reset();
+      ruleOutcome = const RuleOutcome();
+    }
+    final outcome = ruleEngine.evaluate(
+      rules: rules,
+      stacks: widget.store.loadStacks(id),
+      context: RuleContext.fromPrefs(widget.store.prefs,
+          now: now, phoneCharging: phoneCharging),
+      now: now,
+    );
+    if (!outcome.sameAs(ruleOutcome)) {
+      setState(() => ruleOutcome = outcome);
+    }
+  }
   Future<void> refreshLock() async {
     if (checking || !widget.standby) return;
     checking = true;
@@ -86,15 +123,24 @@ class _PanelDisplayState extends State<PanelDisplay> {
   void initState() {
     super.initState();
     refreshLock();
+    Battery().batteryState.then((state) {
+      phoneCharging = state == BatteryState.charging ||
+          state == BatteryState.connectedNotCharging;
+    }).catchError((_) {});
     tick = Timer.periodic(const Duration(seconds: 1), (_) {
       refreshLock();
       setState(() => now = DateTime.now());
+      if (widget.standby) {
+        final id = widget.id ?? standbyTarget(widget.store, now.hour);
+        if (id != null) evaluateRules(id);
+      }
     });
   }
 
   @override
   void dispose() {
     tick?.cancel();
+    if (rulesReceiverHeld) WebhookReceiver.instance.release();
     super.dispose();
   }
 
@@ -140,12 +186,23 @@ class _PanelDisplayState extends State<PanelDisplay> {
                 if (ambient != null)
                   AmbientBackgroundView(background: ambient, now: now),
                 PanelStackView(
-                  stacks: store.loadStacks(id),
+                  stacks: widget.standby
+                      ? effectiveStacks(store.loadStacks(id), ruleOutcome)
+                      : store.loadStacks(id),
                   interactive: false,
+                  rotatePausedPanels:
+                      widget.standby ? ruleOutcome.pausedPanels : const {},
                   // Auto-rotate still runs on the standby surface;
                   // persist the index so the 1s tick rebuild keeps it.
-                  onIndexChanged: (panel, index) => store.saveStacks(
-                      id, store.loadStacks(id).withIndex(panel, index)),
+                  // Rule-driven jumps are display-only and never saved.
+                  onIndexChanged: (panel, index) {
+                    if (widget.standby &&
+                        ruleOutcome.overrides[panel] == index) {
+                      return;
+                    }
+                    store.saveStacks(
+                        id, store.loadStacks(id).withIndex(panel, index));
+                  },
                   shift: ExecutionSettings.fromPrefs(store.prefs)
                           .pixelShift(
                               store.prefs.getBool('burnin') ?? false)

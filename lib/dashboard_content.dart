@@ -50,7 +50,8 @@ const widgetLabels = {
   'ambientSound': '잔잔한 소리',
   'aiStatus': 'AI 상태',
   'webhook': '웹훅',
-  'action': '액션'
+  'action': '액션',
+  'pcStatus': 'PC 상태'
 };
 
 class DashboardContent extends StatefulWidget {
@@ -422,7 +423,7 @@ class _ContentState extends State<DashboardContent> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(children: [
-                Expanded(child: Text('남은 할 일', style: theme.labelMedium)),
+                Expanded(child: Text('남은 할 일', style: theme.labelLarge?.copyWith(letterSpacing: 1.1))),
                 if (!widget.editing)
                   IconButton(
                     tooltip: label,
@@ -459,8 +460,10 @@ class _ContentState extends State<DashboardContent> {
                                         : description,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w300))),
+                                style: const TextStyle(
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w300,
+                                    height: 1.25))),
                       ],
                     ),
                   ),
@@ -480,7 +483,7 @@ class _ContentState extends State<DashboardContent> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(children: [
-                Expanded(child: Text(title, style: theme.labelMedium)),
+                Expanded(child: Text(title, style: theme.labelLarge?.copyWith(letterSpacing: 1.1))),
                 if (!widget.editing)
                   IconButton(
                     tooltip: label,
@@ -506,8 +509,8 @@ class _ContentState extends State<DashboardContent> {
                         constraints: const BoxConstraints(minHeight: 42),
                         child: Row(children: [
                           Container(
-                            width: 8,
-                            height: 8,
+                            width: 10,
+                            height: 10,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: items[i]['done'] == true
@@ -524,8 +527,10 @@ class _ContentState extends State<DashboardContent> {
                             checked: items[i]['done'] == true,
                             child: Text(
                               items[i]['text'].toString(),
-                              style: theme.titleMedium?.copyWith(
+                              style: TextStyle(
+                                fontSize: 20,
                                 fontWeight: FontWeight.w300,
+                                height: 1.25,
                                 decoration: items[i]['done'] == true
                                     ? TextDecoration.lineThrough
                                     : null,
@@ -598,7 +603,11 @@ class _ContentState extends State<DashboardContent> {
                       description,
                       maxLines: design == 'line' ? 1 : null,
                       overflow: design == 'line' ? TextOverflow.ellipsis : null,
-                      style: theme.bodyLarge,
+                      style: TextStyle(
+                          fontSize: design == 'line' ? 27 : 22,
+                          fontWeight: FontWeight.w300,
+                          height: 1.35,
+                          letterSpacing: -.3),
                     ),
                   for (final i in indices)
                     Row(
@@ -613,7 +622,7 @@ class _ContentState extends State<DashboardContent> {
                                     save(jsonEncode(items));
                                   },
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
+                              constraints: BoxConstraints(minHeight: single ? 64 : 52),
                               child: Row(
                                 children: [
                                   ExcludeSemantics(
@@ -621,7 +630,7 @@ class _ContentState extends State<DashboardContent> {
                                       items[i]['done'] == true
                                           ? Icons.check_box
                                           : Icons.check_box_outline_blank,
-                                      size: 21,
+                                      size: 24,
                                       color: items[i]['done'] == true
                                           ? Theme.of(context)
                                               .colorScheme
@@ -635,10 +644,14 @@ class _ContentState extends State<DashboardContent> {
                                       checked: items[i]['done'] == true,
                                       child: Text(
                                         items[i]['text'].toString(),
-                                        style: (single
-                                                ? theme.titleLarge
-                                                : theme.bodyLarge)
-                                            ?.copyWith(
+                                        style: TextStyle(
+                                              fontSize: single ? 31 : 20,
+                                              fontWeight: single
+                                                  ? FontWeight.w500
+                                                  : FontWeight.w300,
+                                              height: 1.25,
+                                              letterSpacing: -.3)
+                                          .copyWith(
                                           decoration: items[i]['done'] == true
                                               ? TextDecoration.lineThrough
                                               : null,
@@ -744,8 +757,8 @@ class _ContentState extends State<DashboardContent> {
               alignment: Alignment.centerLeft,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Container(
-                    width: 7,
-                    height: 7,
+                    width: 9,
+                    height: 9,
                     decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: Theme.of(context).colorScheme.primary)),
@@ -754,10 +767,11 @@ class _ContentState extends State<DashboardContent> {
                     child: Text('${now.month}월 ${now.day}일 $day요일',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w300))),
+                        style: const TextStyle(
+                            fontSize: 40,
+                            height: 1.1,
+                            letterSpacing: -0.8,
+                            fontWeight: FontWeight.w300))),
               ]));
         }
         return ReadingCard(
@@ -777,7 +791,7 @@ class _ContentState extends State<DashboardContent> {
         return ReadingCard(
             label: '날씨',
             icon: Icons.thermostat_outlined,
-            value: reading == null ? state : '${reading.temperature.round()}°',
+            value: reading == null ? state : '${reading.temperature.round()} °',
             detail: detail,
             onTap: widget.editing ? null : weatherOptions);
       case 'timer':
@@ -873,9 +887,15 @@ class _ContentState extends State<DashboardContent> {
                 fit: BoxFit.scaleDown,
                 child: Text(value,
                     style: TextStyle(
-                        fontFamily: 'DeskLight',
+                        // '목표일 미설정' is Korean: DeskLight has no
+                        // Hangul, so it would fall back mismatched.
+                        fontFamily:
+                            value.runes.any((r) => r >= 0xAC00 && r <= 0xD7A3)
+                                ? null
+                                : 'DeskLight',
                         fontSize: 84,
                         height: 1,
+                        letterSpacing: -1,
                         fontWeight: FontWeight.w300,
                         color: Theme.of(context).colorScheme.primary))),
             if (target != null)
@@ -902,18 +922,30 @@ class _ContentState extends State<DashboardContent> {
                             : '$value · ${target.month}월 ${target.day}일',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w300))),
+                        style: const TextStyle(
+                            fontSize: 38,
+                            height: 1.1,
+                            letterSpacing: -0.6,
+                            fontWeight: FontWeight.w300))),
                 action('설정', pickTarget),
               ]));
         }
         return panel('디데이', [
-          Text(value,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w300,
-                  color: Theme.of(context).colorScheme.primary)),
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value,
+                  maxLines: 1,
+                  style: TextStyle(
+                      fontFamily:
+                          value.runes.any((r) => r >= 0xAC00 && r <= 0xD7A3)
+                              ? null
+                              : 'DeskLight',
+                      fontSize: 64,
+                      height: 1.05,
+                      letterSpacing: -0.8,
+                      fontWeight: FontWeight.w300,
+                      color: Theme.of(context).colorScheme.primary))),
           action('목표일 설정', pickTarget),
         ]);
       case 'photo':
@@ -1020,6 +1052,13 @@ class _ContentState extends State<DashboardContent> {
             now: now,
             editing: widget.editing,
             save: save);
+      case 'pcStatus':
+        return PcStatusCard(
+            prefs: widget.prefs,
+            now: now,
+            design: style?.design ?? 'bars',
+            active: liveData,
+            editing: widget.editing);
       default:
         return const SizedBox.shrink();
     }

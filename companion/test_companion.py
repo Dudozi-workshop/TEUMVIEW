@@ -172,3 +172,48 @@ class WaiterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PcStatusTest(unittest.TestCase):
+    def test_meeting_detection(self):
+        self.assertTrue(companion.looks_like_meeting("Zoom", None))
+        self.assertTrue(companion.looks_like_meeting(
+            "chrome", "Google Meet - 회의"))
+        self.assertFalse(companion.looks_like_meeting("Code", "main.dart"))
+        self.assertFalse(companion.looks_like_meeting(None, None))
+
+    def test_cpu_percent_from_ticks(self):
+        # 100 ticks pass, 25 idle -> 75% busy.
+        self.assertEqual(
+            companion.cpu_percent_from_ticks(50, 200, 75, 300), 75.0)
+        self.assertIsNone(companion.cpu_percent_from_ticks(0, 0, 0, 0))
+
+    def test_parse_meminfo(self):
+        text = "MemTotal:       16000000 kB\nMemAvailable:    4000000 kB\n"
+        self.assertEqual(companion.parse_meminfo(text), 75.0)
+        self.assertIsNone(companion.parse_meminfo(""))
+
+    def test_parse_pmset_battery(self):
+        percent, charging = companion.parse_pmset_battery(
+            "Now drawing from 'AC Power'\n -InternalBattery-0 78%; charging")
+        self.assertEqual((percent, charging), (78.0, True))
+        percent, charging = companion.parse_pmset_battery(
+            " -InternalBattery-0 41%; discharging; 3:12 remaining")
+        self.assertEqual((percent, charging), (41.0, False))
+
+    def test_parse_netstat_e_localized(self):
+        text = ("인터페이스 통계\n\n  받은 바이트      보낸 바이트\n"
+                "바이트          123456789       9876543\n")
+        self.assertEqual(companion.parse_netstat_e(text),
+                         (123456789, 9876543))
+        self.assertIsNone(companion.parse_netstat_e("no numbers here"))
+
+    def test_collect_omits_unreadable_and_never_sends_title(self):
+        payload = companion.collect_pc_status("테스트 PC", sample_seconds=0.05)
+        self.assertEqual(payload["source"], "테스트 PC")
+        self.assertIn("meeting", payload)
+        self.assertNotIn("title", payload)
+        for key in ("cpu", "mem", "battery"):
+            if key in payload:
+                self.assertGreaterEqual(payload[key], 0)
+                self.assertLessEqual(payload[key], 100)

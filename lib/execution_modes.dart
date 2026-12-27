@@ -139,6 +139,7 @@ const privateCardKinds = [
   'aiStatus',
   'webhook',
   'action',
+  'pcStatus',
 ];
 
 /// Whether one card face is private. Seasonal countdown faces

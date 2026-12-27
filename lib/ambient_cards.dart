@@ -93,7 +93,8 @@ class _MoonPainter extends CustomPainter {
       );
     }
     lit.close();
-    canvas.drawPath(lit, Paint()..color = accent.withAlpha(225));
+    // Restrained amber: the lit moon should not out-shout the name.
+    canvas.drawPath(lit, Paint()..color = accent.withAlpha(160));
   }
 
   @override
@@ -192,7 +193,7 @@ class MoonCard extends StatelessWidget {
       excludeSemantics: true,
       child: LayoutBuilder(builder: (context, c) {
         final side =
-            math.min(math.min(c.maxHeight * 0.72, c.maxWidth * 0.42), 150.0);
+            math.min(math.min(c.maxHeight * 0.6, c.maxWidth * 0.34), 104.0);
         return Row(children: [
           CustomPaint(
             size: Size.square(side),
@@ -233,8 +234,9 @@ class MoonCard extends StatelessWidget {
                       maxLines: 1,
                       style: TextStyle(
                         fontWeight: FontWeight.w300,
-                        fontSize: 56,
+                        fontSize: 48,
                         height: 1.05,
+                        letterSpacing: -0.8,
                         color: theme.colorScheme.onSurface,
                       )),
                 ),
@@ -840,14 +842,14 @@ class _BreathingCardState extends State<BreathingCard>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(
-                        width: math.min(c.maxWidth, 260.0),
+                        width: math.min(c.maxWidth, 320.0),
                         height: 26,
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: FractionallySizedBox(
-                            widthFactor: 0.12 + 0.88 * shown,
+                            widthFactor: 0.35 + 0.65 * shown,
                             child: Container(
-                              height: 3,
+                              height: 6,
                               decoration: BoxDecoration(
                                 color: theme.colorScheme.primary
                                     .withAlpha(running ? 220 : 120),
@@ -860,7 +862,9 @@ class _BreathingCardState extends State<BreathingCard>
                       const SizedBox(height: 10),
                       Text(
                         running ? '$label · $remain' : '눌러서 호흡 시작',
-                        style: theme.textTheme.labelMedium,
+                        style: TextStyle(
+                            fontSize: c.maxHeight < 110 ? 15 : 21,
+                            fontWeight: FontWeight.w300),
                       ),
                     ],
                   ),

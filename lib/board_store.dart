@@ -157,12 +157,12 @@ class BoardStore {
     if(active==id) await select(remaining.first);
     if(!await prefs.setStringList('dashboard_ids',remaining)) throw StateError('Save failed');
     for(final wide in [false,true]) {await prefs.remove(key(id,wide));}
-    for(final prefix in ['board_name_','board_template_','board_wall_','board_set_','board_photo_','panel_stacks_']) {await prefs.remove('$prefix$id');}
+    for(final prefix in ['board_name_','board_template_','board_wall_','board_set_','board_photo_','panel_stacks_','panel_rules_']) {await prefs.remove('$prefix$id');}
     for(final key in ['standby_day','standby_night']) {
       if(prefs.getString(key)==id || (id=='default' && key=='standby_day' && !prefs.containsKey(key))) await prefs.setString(key,'');
     }
   }
-  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private','charge_auto_show','charge_auto_exit','always_on_mode'].contains(k)||k.startsWith('board_')||k.startsWith('panel_stacks_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','theme_mode','accent_theme','dock_orientation','onboarding_template','night','awake','brightness','low_power','burnin','custom_skin','theme_preset','photo_dim','focus_stats','steps_baseline'].contains(k);
+  bool allowed(String k)=>['standby_enabled','standby_idle','standby_day','standby_night','standby_private','charge_auto_show','charge_auto_exit','always_on_mode'].contains(k)||k.startsWith('board_')||k.startsWith('panel_stacks_')||k.startsWith('panel_rules_')||k.startsWith('content_')||['dashboard_ids','active_dashboard','skin','theme_mode','accent_theme','dock_orientation','onboarding_template','night','awake','brightness','low_power','burnin','custom_skin','theme_preset','photo_dim','focus_stats','steps_baseline'].contains(k);
   String export({bool includePersonal=false}) {
     final settings=<String,dynamic>{};
     final visibleTiles={for(final id in ids) ...{for(final wide in [false,true]) for(final t in load(id,wide).tiles) t.id, for(final c in [...loadStacks(id).first,...loadStacks(id).second]) c.id}};

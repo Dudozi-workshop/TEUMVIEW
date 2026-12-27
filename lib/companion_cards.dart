@@ -24,6 +24,7 @@ import 'phone_cards.dart';
 /// request nobody answers expires back to the PC prompt.
 
 const companionFeedKey = 'companion_feed';
+const pcStatusKey = 'pc_status';
 const companionCodeKey = 'webhook_pairing_code';
 const approvalQueueKey = 'approval_queue';
 const approvalDoneKey = 'approval_decided';
@@ -182,6 +183,140 @@ String resetCountdown(DateTime resetAt, DateTime now) {
   if (diff.inDays >= 1) return '${diff.inDays}일 ${diff.inHours % 24}시간';
   if (diff.inHours >= 1) return '${diff.inHours}시간 ${diff.inMinutes % 60}분';
   return '${diff.inMinutes}분';
+}
+
+/// PC state pushed by the companion's `pc` command (2026-12-26,
+/// PhoneBox benchmark pattern): CPU/memory/battery/network plus the
+/// foreground app and a meeting guess made on the PC. Every field is
+/// optional — a platform that cannot read a value omits it and the
+/// card shows only what actually arrived, with provenance. The
+/// window title never leaves the PC; only the app name is sent.
+class PcStatus {
+  const PcStatus({
+    this.source,
+    this.receivedAt,
+    this.cpuPercent,
+    this.memPercent,
+    this.batteryPercent,
+    this.charging,
+    this.netDownBps,
+    this.netUpBps,
+    this.app,
+    this.meeting = false,
+  });
+
+  final String? source;
+  final DateTime? receivedAt;
+  final double? cpuPercent;
+  final double? memPercent;
+  final double? batteryPercent;
+  final bool? charging;
+
+  /// Bytes per second, as measured by the sender.
+  final double? netDownBps;
+  final double? netUpBps;
+
+  /// Foreground app name on the PC (never the window title).
+  final String? app;
+
+  /// Sender-side guess: a meeting app is in front.
+  final bool meeting;
+
+  bool get isEmpty => receivedAt == null;
+
+  /// The companion sends every ~10s in watch mode; older than this
+  /// the values must not pose as current (card dims, rules ignore).
+  static const freshFor = Duration(seconds: 90);
+  bool freshAt(DateTime now) =>
+      receivedAt != null && now.difference(receivedAt!) <= freshFor;
+
+  static double? _percent(Object? raw) => raw is num && raw.isFinite
+      ? raw.toDouble().clamp(0, 100)
+      : null;
+
+  static double? _rate(Object? raw) => raw is num && raw.isFinite
+      ? raw.toDouble().clamp(0, 10 * 1024 * 1024 * 1024)
+      : null;
+
+  /// Same merge contract as the feed: omitted keeps, explicit null
+  /// clears. Unknown keys are ignored.
+  PcStatus applyPayload(Map<String, dynamic> payload, DateTime now) {
+    double? pickPercent(String key, double? previous) =>
+        payload.containsKey(key) ? _percent(payload[key]) : previous;
+    double? pickRate(String key, double? previous) =>
+        payload.containsKey(key) ? _rate(payload[key]) : previous;
+    return PcStatus(
+      source: payload.containsKey('source')
+          ? CompanionFeed._text(payload['source'], 40) ?? source
+          : source,
+      receivedAt: now,
+      cpuPercent: pickPercent('cpu', cpuPercent),
+      memPercent: pickPercent('mem', memPercent),
+      batteryPercent: pickPercent('battery', batteryPercent),
+      charging: payload.containsKey('charging')
+          ? (payload['charging'] is bool ? payload['charging'] as bool : null)
+          : charging,
+      netDownBps: pickRate('netDown', netDownBps),
+      netUpBps: pickRate('netUp', netUpBps),
+      app: payload.containsKey('app')
+          ? CompanionFeed._text(payload['app'], 60)
+          : app,
+      meeting: payload.containsKey('meeting')
+          ? payload['meeting'] == true
+          : meeting,
+    );
+  }
+
+  String encode() => jsonEncode({
+        'source': source,
+        'receivedAt': receivedAt?.millisecondsSinceEpoch,
+        'cpu': cpuPercent,
+        'mem': memPercent,
+        'battery': batteryPercent,
+        'charging': charging,
+        'netDown': netDownBps,
+        'netUp': netUpBps,
+        'app': app,
+        'meeting': meeting,
+      });
+
+  factory PcStatus.parse(String? raw) {
+    if (raw == null || raw.isEmpty) return const PcStatus();
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map) return const PcStatus();
+      final map = Map<String, dynamic>.from(data);
+      final status = const PcStatus().applyPayload(map, DateTime.now());
+      return PcStatus(
+        source: status.source,
+        receivedAt: CompanionFeed._time(map['receivedAt']),
+        cpuPercent: status.cpuPercent,
+        memPercent: status.memPercent,
+        batteryPercent: status.batteryPercent,
+        charging: status.charging,
+        netDownBps: status.netDownBps,
+        netUpBps: status.netUpBps,
+        app: status.app,
+        meeting: status.meeting,
+      );
+    } catch (_) {
+      return const PcStatus();
+    }
+  }
+
+  String get provenance {
+    final at = receivedAt;
+    if (at == null) return '아직 받은 값 없음';
+    final clock = '${_two(at.hour)}:${_two(at.minute)}';
+    return source == null ? '$clock 수신' : '$source · $clock 수신';
+  }
+}
+
+/// '1.2 MB/s', '300 KB/s', '0 B/s' for a bytes-per-second rate.
+String formatRate(double bps) {
+  if (bps >= 1024 * 1024) return '${(bps / (1024 * 1024)).toStringAsFixed(1)} MB/s';
+  if (bps >= 1024) return '${(bps / 1024).round()} KB/s';
+  return '${bps.round()} B/s';
 }
 
 /// Decisions the panel can send back. `defer` hands the question back
@@ -596,7 +731,7 @@ class WebhookReceiver {
         return;
       }
       if (request.method != 'POST' ||
-          !{'/hook', '/approval', '/approval/cancel'}
+          !{'/hook', '/pc', '/approval', '/approval/cancel'}
               .contains(request.uri.path)) {
         response.statusCode = HttpStatus.notFound;
         return;
@@ -655,6 +790,17 @@ class WebhookReceiver {
         if (id != null) queue = queue.remove(id);
         await queue.save(prefs);
         await _mirrorQueue(prefs, queue, now);
+        revision.value++;
+        response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write('{"ok":true}');
+        return;
+      }
+      if (request.uri.path == '/pc') {
+        final status = PcStatus.parse(prefs.getString(pcStatusKey))
+            .applyPayload(payload, now);
+        await prefs.setString(pcStatusKey, status.encode());
         revision.value++;
         response
           ..statusCode = HttpStatus.ok
@@ -741,6 +887,11 @@ Future<void> showWebhookSetup(
                 '승인 요청은 PC 컴패니언이 같은 주소의 /approval 로 보냅니다.\n'
                 '폰에서 승인·거부를 누르면 결정이 PC로 돌아가고, '
                 '답이 없으면 PC 화면에서 다시 물어봅니다.',
+              ),
+              const SizedBox(height: 8),
+              const SelectableText(
+                'PC 상태 카드는 컴패니언 pc 명령이 같은 주소의 /pc 로 보냅니다.\n'
+                'python teumview_companion.py pc --watch 10',
               ),
               const SizedBox(height: 8),
               Text(
@@ -1429,6 +1580,196 @@ class _WebhookCardState extends _FeedCardState<WebhookCard> {
   }
 }
 
+/// PC status: CPU/memory/battery/network and the foreground app,
+/// pushed by the companion. Big thin numbers and hairline bars only;
+/// a metric the PC could not read simply does not appear.
+class PcStatusCard extends _FeedCard {
+  const PcStatusCard({
+    super.key,
+    required super.prefs,
+    required super.now,
+    required super.design,
+    required super.active,
+    required super.editing,
+  });
+  @override
+  State<PcStatusCard> createState() => _PcStatusCardState();
+}
+
+class _PcStatusCardState extends _FeedCardState<PcStatusCard> {
+  PcStatus get status =>
+      PcStatus.parse(widget.prefs.getString(pcStatusKey));
+
+  Widget _metricRow(String label, double percent) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(children: [
+        SizedBox(
+          width: 86,
+          child: Text(label,
+              maxLines: 1,
+              style: TextStyle(fontSize: 15, color: _ink(context, .78))),
+        ),
+        Expanded(
+          child: LayoutBuilder(builder: (context, c) {
+            return Stack(children: [
+              Container(height: 3, color: _ink(context, .22)),
+              Container(
+                  height: 3,
+                  width: c.maxWidth * (percent / 100),
+                  color: percent >= 90 ? accent : _ink(context, .85)),
+            ]);
+          }),
+        ),
+        const SizedBox(width: 14),
+        SizedBox(
+          width: 76,
+          child: Text('${percent.round()}%',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                  fontFamily: 'DeskLight',
+                  fontSize: 30,
+                  height: 1,
+                  fontWeight: FontWeight.w300)),
+        ),
+      ]),
+    );
+  }
+
+  String _captionLine(PcStatus status, bool stale) {
+    final parts = <String>[
+      if (status.netDownBps != null || status.netUpBps != null)
+        '↓ ${formatRate(status.netDownBps ?? 0)}  ↑ ${formatRate(status.netUpBps ?? 0)}',
+      stale ? '${status.provenance} · 오래된 값' : status.provenance,
+    ];
+    return parts.join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = this.status;
+    if (status.isEmpty) return emptyFace('PC 상태');
+    final accent = Theme.of(context).colorScheme.primary;
+    final stale = !status.freshAt(widget.now);
+    final eyebrow =
+        'PC 상태${status.source == null ? '' : ' · ${status.source}'}';
+    Widget face;
+    if (widget.design == 'big') {
+      final cpu = status.cpuPercent;
+      face = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _eyebrow(context, eyebrow),
+          const SizedBox(height: 6),
+          if (cpu == null)
+            _thin(context, 'CPU 정보 없음', 30)
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text('${cpu.round()}',
+                    style: const TextStyle(
+                        fontFamily: 'DeskLight',
+                        fontSize: 84,
+                        height: 1,
+                        fontWeight: FontWeight.w300)),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text('% CPU',
+                      style:
+                          TextStyle(fontSize: 17, color: _ink(context, .8))),
+                ),
+              ],
+            ),
+          const SizedBox(height: 8),
+          Text(
+            [
+              if (status.memPercent != null)
+                '메모리 ${status.memPercent!.round()}%',
+              if (status.batteryPercent != null)
+                '배터리 ${status.batteryPercent!.round()}%'
+                    '${status.charging == true ? ' 충전 중' : ''}',
+              if (status.app != null) status.app!,
+            ].join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 17, color: _ink(context, .88)),
+          ),
+          const SizedBox(height: 6),
+          _caption(context, _captionLine(status, stale)),
+        ],
+      );
+    } else if (widget.design == 'app') {
+      face = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _eyebrow(context, eyebrow),
+          const SizedBox(height: 8),
+          Row(children: [
+            if (status.meeting) const _PulseDot() else _dot(context),
+            const SizedBox(width: 10),
+            Flexible(
+              child: _thin(context, status.app ?? '앱 정보 없음', 40,
+                  color: status.meeting ? accent : null),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            [
+              if (status.meeting) '회의 중으로 보여요',
+              if (status.cpuPercent != null)
+                'CPU ${status.cpuPercent!.round()}%',
+              if (status.memPercent != null)
+                '메모리 ${status.memPercent!.round()}%',
+            ].join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 17, color: _ink(context, .88)),
+          ),
+          const SizedBox(height: 6),
+          _caption(context, _captionLine(status, stale)),
+        ],
+      );
+    } else {
+      // 'bars': every metric that arrived, hairline bars, no chart.
+      final rows = <Widget>[
+        if (status.cpuPercent != null) _metricRow('CPU', status.cpuPercent!),
+        if (status.memPercent != null)
+          _metricRow('메모리', status.memPercent!),
+        if (status.batteryPercent != null)
+          _metricRow(status.charging == true ? '배터리 충전' : '배터리',
+              status.batteryPercent!),
+      ];
+      face = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _eyebrow(context, eyebrow),
+          const SizedBox(height: 4),
+          if (rows.isEmpty)
+            _thin(context, '받은 수치 없음', 30)
+          else
+            for (final row in rows) ...[row, _hairline(context)],
+          const SizedBox(height: 8),
+          _caption(
+              context,
+              [
+                if (status.app != null)
+                  status.meeting ? '${status.app} · 회의 중' : status.app!,
+                _captionLine(status, stale),
+              ].join(' · ')),
+        ],
+      );
+    }
+    return tappable(_scrim(
+        context, _fitFace(Opacity(opacity: stale ? .55 : 1, child: face))));
+  }
+}
+
 // ------------------------------------------------------------ actions
 
 /// One touch action: open a URL, launch an app, or start a timer.
@@ -1726,7 +2067,8 @@ class _ActionCardState extends State<ActionCard> {
     );
   }
 
-  Widget _actionRow(CardAction action, double size, {int index = 0}) {
+  Widget _actionRow(CardAction action, double size,
+      {int index = 0, bool compact = false}) {
     final end = config.timerEnd;
     final running = action.type == 'timer' &&
         end != null &&
@@ -1765,27 +2107,29 @@ class _ActionCardState extends State<ActionCard> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 9),
               child: Row(children: [
-                Text(
-                  _two(index + 1),
-                  style: TextStyle(
-                      fontSize: 14,
-                      letterSpacing: 1.2,
-                      color: running
-                          ? Theme.of(context).colorScheme.primary
-                          : _ink(context, .5)),
-                ),
-                const SizedBox(width: 14),
+                if (!compact) ...[
+                  Text(
+                    _two(index + 1),
+                    style: TextStyle(
+                        fontSize: 14,
+                        letterSpacing: 1.2,
+                        color: running
+                            ? Theme.of(context).colorScheme.primary
+                            : _ink(context, .5)),
+                  ),
+                  const SizedBox(width: 14),
+                ],
                 Expanded(
                   child: _thin(context, action.label, size,
                       color: running
                           ? Theme.of(context).colorScheme.primary
                           : null),
                 ),
-                const SizedBox(width: 10),
+                SizedBox(width: compact ? 6 : 10),
                 Text(
                   trailing,
                   style: TextStyle(
-                      fontSize: 16,
+                      fontSize: compact ? 13 : 16,
                       color: running
                           ? Theme.of(context).colorScheme.primary
                           : _ink(context, .62)),
@@ -1824,13 +2168,17 @@ class _ActionCardState extends State<ActionCard> {
     }
     Widget face;
     if (widget.design == 'pair') {
-      // Two columns of large words; still words, not a button grid.
+      // Two columns sized to the panel (fixed 170px columns overflowed
+      // narrow panels and shrank/clipped); still words, not a grid.
+      // 144px columns fit a typical panel side by side; narrower
+      // panels shrink the whole face via _fitFace instead of clipping.
       face = Wrap(
-        spacing: 28,
+        spacing: 20,
         runSpacing: 4,
         children: [
           for (var i = 0; i < actions.length; i++)
-            SizedBox(width: 170, child: _actionRow(actions[i], 25, index: i)),
+            SizedBox(
+                width: 144, child: _actionRow(actions[i], 20, index: i, compact: true)),
         ],
       );
     } else if (widget.design == 'single') {

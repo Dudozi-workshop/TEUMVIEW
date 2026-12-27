@@ -263,6 +263,12 @@ class ThemePreset {
     ThemePreset('season_auto', '계절 자동', SkinMode.dark, AccentTheme.amber,
         'light',
         background: 'ambient_season'),
+    ThemePreset('pixel_dot', '픽셀 도트', SkinMode.dark, AccentTheme.amber,
+        'dot',
+        oled: true, background: 'ambient_pixel'),
+    ThemePreset('aurora_dawn', '새벽 오로라', SkinMode.dark,
+        AccentTheme.mint, 'light',
+        background: 'ambient_aurora'),
   ];
 
   static ThemePreset? byId(String? id) {

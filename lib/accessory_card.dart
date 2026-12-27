@@ -238,7 +238,7 @@ class _AccessoryCardState extends State<AccessoryCard>
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: SizedBox(
-                width: box.maxWidth,
+                width: box.maxWidth.clamp(0.0, 340.0).toDouble(),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,26 +256,65 @@ class _AccessoryCardState extends State<AccessoryCard>
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            wide ? '내 휴대폰  $phone' : phone,
+                            wide ? '내 휴대폰' : '휴대폰',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            phone,
                             style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w600,
+                              fontFamily: 'DeskLight',
+                              fontSize: 44,
+                              height: 1.05,
+                              fontWeight: FontWeight.w300,
                             ),
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    Container(
+                        height: 1,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withAlpha(45)),
                     if (widget.active && devices.isEmpty)
-                      Text(
-                        message,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          message,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 18),
+                        ),
                       ),
                     for (final d in shown)
-                      Text(
-                        '${d.name} · ${value(d)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Row(children: [
+                          Expanded(
+                            child: Text(
+                              d.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 19, fontWeight: FontWeight.w300),
+                            ),
+                          ),
+                          Text(
+                            value(d),
+                            style: TextStyle(
+                                fontSize: 19,
+                                color:
+                                    Theme.of(context).colorScheme.primary),
+                          ),
+                        ]),
                       ),
                     if (devices.length > shown.length)
                       Text('외 ${devices.length - shown.length}개'),

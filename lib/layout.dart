@@ -1,6 +1,8 @@
 import 'dart:convert';
 
-const widgetKinds = ['clock','date','weather','calendar','agenda','tasks','memo','battery','dday','photo','timer','quickTimer','stopwatch','music','favorite','contact','notifications','worldClock','alarm','sun','steps','focusStats','quote','moon','air','countdown','breathing','ambientSound','aiStatus','webhook','action'];
+/// All kinds that may exist in saved boards. Legacy kinds stay
+/// renderable so pruning the picker never breaks a saved panel.
+const widgetKinds = ['clock','date','weather','calendar','agenda','tasks','memo','battery','dday','photo','timer','quickTimer','stopwatch','music','favorite','contact','notifications','worldClock','alarm','sun','steps','focusStats','quote','moon','air','countdown','breathing','ambientSound','aiStatus','webhook','action','pcStatus'];
 
 class Tile {
   const Tile(this.id, this.kind, this.x, this.y, this.w, this.h);
@@ -109,3 +111,21 @@ class Board {
     } catch (_) {return fallback;}
   }
 }
+
+/// Kinds offered for new cards. The 2026-12-26 prune to 18 kinds
+/// was partly reversed the same day at the owner's request: AI
+/// approval (aiStatus), date, dday, favorite, contact, breathing,
+/// ambientSound, stopwatch, worldClock, steps, focusStats and moon
+/// are offered again. Only the developer plumbing cards (webhook,
+/// pcStatus) stay out of the picker. Saved cards still render via
+/// [widgetKinds] either way.
+const legacyWidgetKinds = [
+  'webhook','pcStatus',
+];
+const pickerWidgetKinds = [
+  'clock','date','weather','calendar','agenda','tasks','memo','battery',
+  'dday','photo','timer','quickTimer','stopwatch','music','favorite',
+  'contact','notifications','worldClock','alarm','sun','steps',
+  'focusStats','quote','moon','air','countdown','breathing',
+  'ambientSound','aiStatus','action',
+];

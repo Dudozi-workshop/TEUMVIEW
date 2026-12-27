@@ -33,13 +33,14 @@ void main() {
     await tester.pumpWidget(view());
     await tester.pumpAndSettle();
     expect(calls, ['devices']);
-    expect(find.text('내 휴대폰  74%'), findsOneWidget);
+    expect(find.text('내 휴대폰'), findsOneWidget);
+    expect(find.text('74%'), findsWidgets);
     await tester.tap(find.text('주변 기기 권한 필요'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('권한 허용'));
     await tester.pumpAndSettle();
     expect(calls, contains('allow'));
-    expect(find.text('74%'), findsOneWidget);
+    expect(find.text('74%'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('valid zero, unknown level, audio-only connection and removal', (
@@ -59,9 +60,11 @@ void main() {
     await tester.pumpWidget(view());
     await tester.pumpAndSettle();
     expect(queried, unorderedEquals(['a', 'c']));
-    expect(find.text('워치 · 0%'), findsOneWidget);
-    expect(find.text('AirPods · 연결됨'), findsOneWidget);
-    expect(find.text('이어폰 · 연결됨'), findsOneWidget);
+    expect(find.text('워치'), findsOneWidget);
+    expect(find.text('0%'), findsOneWidget);
+    expect(find.text('AirPods'), findsOneWidget);
+    expect(find.text('이어폰'), findsOneWidget);
+    expect(find.text('연결됨'), findsNWidgets(2));
     items = [];
     await tester.pump(const Duration(seconds: 30));
     await tester.pump();

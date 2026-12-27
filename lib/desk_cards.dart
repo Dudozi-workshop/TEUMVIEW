@@ -94,6 +94,7 @@ const deskDesigns = {
   'aiStatus': {'line': '상태 한 줄', 'sessions': '세션 목록', 'quota': '쿼터·리셋'},
   'webhook': {'value': '큰 값', 'line': '한 줄', 'source': '출처와 함께'},
   'action': {'list': '큰 글자 목록', 'pair': '두 열', 'single': '하나 크게'},
+  'pcStatus': {'bars': '수치·막대', 'big': 'CPU 크게', 'app': '지금 쓰는 앱'},
   'worldClock': {'city': '한 도시 크게', 'seoul': '서울과 비교', 'arc': '낮·밤 아크'},
   'photo': {'full': '꽉 찬 사진', 'mat': '매트 액자', 'caption': '아래 캡션 띠'},
   'favorite': {'icon': '아이콘 크게', 'name': '이름 중심', 'dot': '점 + 이름'},
@@ -356,7 +357,7 @@ class DeskFace extends StatelessWidget {
                       fontSize: 68,
                       height: 1.1,
                       color: ink,
-                      fontFamily: 'DeskSegment'))),
+                      fontFamily: 'DeskSegment', letterSpacing: -3))),
           const SizedBox(height: 12),
           mutedLabel(
               '${now.month}월 ${now.day}일 ${_days[now.weekday % 7]}요일', 16)
@@ -735,7 +736,7 @@ class DeskFace extends StatelessWidget {
                     : (code >= 71 && code <= 77) || (code >= 85 && code <= 86)
                         ? Icons.ac_unit
                         : Icons.grain;
-    String temp(double? v) => v == null ? '—' : '${v.round()}°';
+    String temp(double? v) => v == null ? '—' : '${v.round()} °';
     if (style.design == 'week') {
       if (v.days.isEmpty) return label('예보 없음', 18);
       return column([
